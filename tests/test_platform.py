@@ -989,3 +989,138 @@ def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
     assert body["requirements_without_direct_test"] == [
         "REQ-010", "REQ-011", "REQ-012", "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
     ]
+
+
+def test_privacy_retention_policy_and_disposition_workflow_is_audited_and_non_destructive(client):
+    policy = client.post("/api/privacy/retention-policies", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_case_metadata",
+        "purpose": "Synthetic demonstration retention governance only",
+        "lawful_basis_status": "LEGAL_REVIEW_REQUIRED",
+        "retention_days": 365, "trigger_event": "case_closed",
+        "policy_version": "demo-v1", "actor": "demo-privacy-admin",
+    })
+    assert policy.status_code == 200, policy.text
+    assert policy.json()["enforcement_enabled"] is False
+    policy_id = policy.json()["policy_id"]
+    duplicate = client.post("/api/privacy/retention-policies", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_case_metadata",
+        "purpose": "Duplicate synthetic retention policy version",
+        "lawful_basis_status": "LEGAL_REVIEW_REQUIRED",
+        "retention_days": 365, "trigger_event": "case_closed",
+        "policy_version": "demo-v1", "actor": "demo-privacy-admin",
+    })
+    assert duplicate.status_code == 409
+
+    created = client.post("/api/privacy/disposition-requests", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_case_metadata",
+        "subject_ref": "SYN-CASE-PRIVACY-001", "action": "DELETE_REQUEST",
+        "reason": "Test deletion request lifecycle without deleting stored records.",
+        "policy_ref": policy_id, "actor": "demo-privacy-operator",
+    })
+    assert created.status_code == 200, created.text
+    request_id = created.json()["request_id"]
+    reviewed = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers=HEADERS, json={
+            "decision": "APPROVED_FOR_MANUAL_EXECUTION_REVIEW",
+            "reviewer_role": "demo-privacy-reviewer",
+            "review_note": "Approved for separate manual review; no physical deletion authorised.",
+            "actor": "demo-privacy-reviewer",
+        })
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "APPROVED_PENDING_MANUAL_EXECUTION"
+    assert reviewed.json()["physical_action_executed"] is False
+    assert client.get("/api/privacy/disposition-requests", headers=HEADERS).json()["requests"][0]["physical_action_executed"] is False
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+
+def test_privacy_disposition_requests_are_tenant_scoped_and_cannot_be_redecided(client):
+    created = client.post("/api/privacy/disposition-requests", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_evidence_metadata",
+        "subject_ref": "SYN-EVIDENCE-PRIVACY-002", "action": "REVIEW_RETENTION",
+        "reason": "Check privacy retention status for a synthetic evidence reference.",
+        "policy_ref": None, "actor": "demo-privacy-operator",
+    })
+    assert created.status_code == 200
+    request_id = created.json()["request_id"]
+    other_tenant = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers={"X-Tenant-ID":"other-tenant"}, json={
+            "decision":"REJECTED","reviewer_role":"demo-reviewer",
+            "review_note":"Reject from a different synthetic tenant.",
+            "actor":"demo-reviewer",
+        })
+    assert other_tenant.status_code == 404
+    first = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers=HEADERS, json={
+            "decision":"REJECTED","reviewer_role":"demo-reviewer",
+            "review_note":"Rejected after synthetic governance review.",
+            "actor":"demo-reviewer",
+        })
+    assert first.status_code == 200
+    second = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers=HEADERS, json={
+            "decision":"APPROVED_FOR_MANUAL_EXECUTION_REVIEW",
+            "reviewer_role":"demo-reviewer",
+            "review_note":"Attempt to change a final decision.",
+            "actor":"demo-reviewer",
+        })
+    assert second.status_code == 409
+
+
+def test_security_incident_lifecycle_records_transitions_and_never_executes_actions(client):
+    created = client.post("/api/security/incidents", headers=HEADERS, json={
+        "synthetic": True, "incident_type":"SUSPECTED_UNAUTHORISED_ACCESS",
+        "severity":"HIGH", "summary":"Synthetic test alert for unusual administrative access.",
+        "affected_service":"demo-api",
+        "detected_at":"2026-12-12T10:00:00+00:00",
+        "reported_by":"demo-monitor",
+    })
+    assert created.status_code == 200, created.text
+    incident_id=created.json()["incident_id"]
+    assert created.json()["status"] == "OPEN"
+    assert created.json()["credential_revocation_executed"] is False
+
+    triaged=client.post(f"/api/security/incidents/{incident_id}/updates",headers=HEADERS,json={
+        "status":"TRIAGED","owner_role":"demo-security-reviewer",
+        "update_note":"Initial synthetic triage completed; scope remains unverified.",
+        "actor":"demo-security-reviewer",
+    })
+    assert triaged.status_code == 200
+    recommended=client.post(f"/api/security/incidents/{incident_id}/updates",headers=HEADERS,json={
+        "status":"CONTAINMENT_RECOMMENDED","owner_role":"demo-security-reviewer",
+        "update_note":"Recommend manual isolation review; no isolation command was run.",
+        "actor":"demo-security-reviewer",
+    })
+    assert recommended.status_code == 200
+    assert recommended.json()["bank_action_executed"] is False
+    assert recommended.json()["credential_revocation_executed"] is False
+
+    invalid=client.post(f"/api/security/incidents/{incident_id}/updates",headers=HEADERS,json={
+        "status":"CLOSED","owner_role":"demo-security-reviewer",
+        "update_note":"Cannot close before monitoring state.",
+        "actor":"demo-security-reviewer",
+    })
+    assert invalid.status_code == 409
+    detail=client.get(f"/api/security/incidents/{incident_id}",headers=HEADERS).json()
+    assert [e["event_type"] for e in detail["events"]] == [
+        "INCIDENT_REPORTED","INCIDENT_TRIAGED","INCIDENT_CONTAINMENT_RECOMMENDED"
+    ]
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_security_incidents_are_tenant_scoped_and_require_timezone_aware_detection(client):
+    invalid=client.post("/api/security/incidents",headers=HEADERS,json={
+        "synthetic":True,"incident_type":"OTHER","severity":"LOW",
+        "summary":"Synthetic incident with invalid local time.",
+        "affected_service":"demo-api","detected_at":"2026-12-12T10:00:00",
+        "reported_by":"demo-monitor",
+    })
+    assert invalid.status_code == 422
+    created=client.post("/api/security/incidents",headers=HEADERS,json={
+        "synthetic":True,"incident_type":"OTHER","severity":"LOW",
+        "summary":"Synthetic incident for tenant isolation test.",
+        "affected_service":"demo-api","detected_at":"2026-12-12T10:00:00Z",
+        "reported_by":"demo-monitor",
+    })
+    assert created.status_code == 200
+    assert client.get(f"/api/security/incidents/{created.json()['incident_id']}",
+        headers={"X-Tenant-ID":"other-tenant"}).status_code == 404
