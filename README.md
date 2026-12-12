@@ -70,7 +70,7 @@ GitHub Actions runs the suite against both SQLite and PostgreSQL 16 and checks d
 - Citizen appeal and outcomes: `POST /api/cases/{case_id}/appeals`, `POST /api/appeals/{appeal_id}/review`, `POST /api/cases/{case_id}/outcomes`
 - Research and requirements: `GET /api/requirements`, `GET /api/signals/registry`, `POST /api/research/validations`
 
-All signal-detection/event-ingestion payloads are synthetic-only and require SYN-prefixed references. Unknown nested fields are rejected.
+Event-level detection and event-ingestion payloads are synthetic-only, require SYN-prefixed references and reject unknown nested fields. The separate shadow scenario matcher accepts only source SIG IDs and does not score.
 
 ## Production blockers
 
