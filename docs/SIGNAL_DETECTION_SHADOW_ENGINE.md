@@ -10,9 +10,9 @@ The detector evaluates all 15 source SIG IDs against an explicitly synthetic cur
 - SIG-004: recipient absent from a complete supplied prior-recipient history.
 - SIG-005: 3+ outgoing transfers below a supplied limit in 60 minutes. This exact count/window comes from a small-signal example, not an approved base-signal weight.
 - SIG-006: device absent from a complete supplied known-device history.
-- SIG-007: only consumes a synthetic upstream travel-anomaly flag. It does not invent a geospatial speed threshold.
+- SIG-007: requires pseudonymous IP and geo references plus a synthetic upstream travel-anomaly flag. It does not calculate or invent a geospatial speed threshold.
 - SIG-008: 3+ distinct card references associated with one device.
-- SIG-009: consumes a synthetic VPN/Proxy/Tor classification only; no network source is authenticated.
+- SIG-009: requires a pseudonymous IP reference and consumes a synthetic VPN/Proxy/Tor classification only; no network source is authenticated.
 - SIG-010: flags exactly 03:00 in the timezone offset carried by the event timestamp; it does not assume a broader night window.
 - SIG-011: session-to-transfer interval of 10–15 seconds.
 - SIG-012: password reset within 120 seconds; the 120-second window is from a small-signal example.
