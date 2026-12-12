@@ -491,3 +491,31 @@ def test_appeal_requires_synthetic_mode_and_duplicate_request_ref_is_rejected(cl
                        json=payload).status_code == 200
     assert client.post(f"/api/cases/{created['case_id']}/appeals", headers=HEADERS,
                        json=payload).status_code == 422
+
+
+def test_case_outcome_is_audited_but_synthetic_labels_are_not_feedback_eligible(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-OUTCOME-01",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    case_id = created["case_id"]
+    outcome = client.post(f"/api/cases/{case_id}/outcomes", headers=HEADERS, json={
+        "synthetic": True,
+        "outcome_type": "SYNTHETIC_TEST_NOT_SUBSTANTIATED",
+        "source_type": "synthetic_human_review",
+        "source_ref": "SYN-OUTCOME-REVIEW-01",
+        "note": "Synthetic test outcome only; no authorised bank ground truth is available.",
+        "recorded_by_role": "demo-reviewer",
+    })
+    assert outcome.status_code == 200
+    assert outcome.json()["label_quality"] == "synthetic_test_label"
+    assert outcome.json()["feedback_eligible"] is False
+
+    listed = client.get(f"/api/cases/{case_id}/outcomes", headers=HEADERS).json()
+    assert len(listed["outcomes"]) == 1
+    assert listed["feedback_eligible"] is False
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
