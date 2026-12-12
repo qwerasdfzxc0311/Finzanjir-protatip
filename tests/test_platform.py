@@ -657,6 +657,8 @@ def test_synthetic_event_detector_evaluates_all_15_source_signals_without_scorin
             "card_ref": "SYN-CARD-001",
             "device_ref": "SYN-DEVICE-001",
             "phone_ref": "SYN-PHONE-001",
+            "ip_ref": "SYN-IP-001",
+            "geo_ref": "SYN-GEO-001",
             "network_type": "vpn",
             "session_started_at": "2026-12-12T03:01:48Z",
             "password_reset_at": "2026-12-12T03:01:00Z",
