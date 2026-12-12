@@ -598,3 +598,17 @@ def test_source_signal_registry_is_complete_read_only_and_not_activated(client):
 
     rules = client.get("/api/rules").json()
     assert "SIG-006" not in {x["id"] for x in rules["indicators"]}
+
+
+def test_layer_requirements_registry_contains_24_unapproved_source_requirements(client):
+    response = client.get("/api/requirements")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requirement_count"] == 24
+    assert body["source_status"] == "TAKLIF / TASDIQLANMAGAN"
+    assert all(x["prototype_coverage"] for x in body["requirements"])
+    assert all(x["evidence_expected"] for x in body["requirements"])
+    req14 = client.get("/api/requirements/REQ-014")
+    assert req14.status_code == 200
+    assert req14.json()["prototype_coverage"] == "blocked_pending_bank_authorisation"
+    assert client.get("/api/requirements/REQ-999").status_code == 404
