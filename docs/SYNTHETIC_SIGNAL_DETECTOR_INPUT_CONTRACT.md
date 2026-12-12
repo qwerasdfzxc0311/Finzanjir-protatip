@@ -7,7 +7,7 @@ Endpoint: POST /api/signals/detect-synthetic. This contract is for test fixtures
 - occurred_at: timezone-aware ISO-8601 timestamp, required.
 - event_type: incoming/outgoing where relevant.
 - amount: positive numeric amount where relevant.
-- account_ref, sender_account_ref, recipient_ref, card_ref, device_ref, phone_ref: optional SYN references used by relevant detectors.
+- account_ref, sender_account_ref, recipient_ref, card_ref, device_ref, phone_ref, ip_ref and geo_ref: optional SYN references used by relevant detectors. SIG-007 requires IP and geo references plus a synthetic upstream travel flag; SIG-009 requires an IP reference plus a synthetic network classification.
 - network_type: normal/vpn/proxy/tor/unknown; this is only a synthetic upstream classification.
 - session_started_at and password_reset_at: timezone-aware timestamps for SIG-011/SIG-012.
 
