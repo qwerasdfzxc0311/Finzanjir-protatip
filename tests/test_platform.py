@@ -641,3 +641,87 @@ def test_source_signal_combinations_run_in_shadow_without_scoring_or_case_creati
     assert client.post("/api/signals/shadow-evaluate", json={
         "synthetic": True, "signal_ids": ["SIG-999"],
     }).status_code == 422
+
+
+def test_synthetic_event_detector_evaluates_all_15_source_signals_without_scoring(client):
+    payload = {
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-ALL-15",
+            "occurred_at": "2026-12-12T03:02:00Z",
+            "event_type": "outgoing",
+            "amount": 1000,
+            "account_ref": "SYN-ACCOUNT-001",
+            "sender_account_ref": "SYN-ACCOUNT-001",
+            "recipient_ref": "SYN-ACCOUNT-002",
+            "card_ref": "SYN-CARD-001",
+            "device_ref": "SYN-DEVICE-001",
+            "phone_ref": "SYN-PHONE-001",
+            "network_type": "vpn",
+            "session_started_at": "2026-12-12T03:01:48Z",
+            "password_reset_at": "2026-12-12T03:01:00Z",
+        },
+        "history": {
+            "average_amount": 100,
+            "transaction_limit": 2000,
+            "transaction_history_complete": True,
+            "recent_transactions": [
+                {"event_ref":"SYN-RECENT-001","event_type":"outgoing","occurred_at":"2026-12-12T03:01:10Z","amount":500,"sender_account_ref":"SYN-ACCOUNT-001","recipient_account_ref":"SYN-ACCOUNT-003","card_ref":"SYN-CARD-001","device_ref":"SYN-DEVICE-001"},
+                {"event_ref":"SYN-RECENT-002","event_type":"outgoing","occurred_at":"2026-12-12T03:01:30Z","amount":600,"sender_account_ref":"SYN-ACCOUNT-001","recipient_account_ref":"SYN-ACCOUNT-004","card_ref":"SYN-CARD-001","device_ref":"SYN-DEVICE-001"},
+                {"event_ref":"SYN-RECENT-003","event_type":"incoming","occurred_at":"2026-12-12T03:00:30Z","amount":1000,"sender_account_ref":"SYN-ACCOUNT-005","recipient_account_ref":"SYN-ACCOUNT-001","card_ref":"SYN-CARD-005","device_ref":"SYN-DEVICE-005"},
+            ],
+            "recipient_history_complete": True,
+            "prior_recipient_refs": [],
+            "device_history_complete": True,
+            "known_device_refs": [],
+            "travel_anomaly": True,
+            "travel_source": "synthetic_test_fixture",
+            "device_card_history_complete": True,
+            "device_card_links": [
+                {"device_ref":"SYN-DEVICE-001","card_ref":"SYN-CARD-002"},
+                {"device_ref":"SYN-DEVICE-001","card_ref":"SYN-CARD-003"},
+            ],
+            "network_reputation_source": "synthetic_test_fixture",
+            "auth_history_complete": True,
+            "receiver_list_source": "synthetic_test_fixture",
+            "receiver_blacklist_refs": ["SYN-ACCOUNT-002"],
+            "shared_attribute_history_complete": True,
+            "shared_attribute_links": [
+                {"attribute_type":"phone","attribute_ref":"SYN-PHONE-001","account_ref":"SYN-ACCOUNT-002"},
+                {"attribute_type":"device","attribute_ref":"SYN-DEVICE-001","account_ref":"SYN-ACCOUNT-003"},
+            ],
+            "transfer_history_complete": True,
+            "transfer_edges": [
+                {"sender_ref":"SYN-ACCOUNT-002","recipient_ref":"SYN-ACCOUNT-003"},
+                {"sender_ref":"SYN-ACCOUNT-003","recipient_ref":"SYN-ACCOUNT-001"},
+            ],
+        },
+    }
+    response = client.post("/api/signals/detect-synthetic", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["signal_count"] == 15
+    assert body["detected_candidate_count"] == 15
+    assert body["risk_score"] is None
+    assert body["risk_score_effect"] is False
+    assert body["case_creation"] is False
+    assert body["bank_action"] is False
+    assert {x["signal_id"] for x in body["signals"]} == {f"SIG-{i:03d}" for i in range(1, 16)}
+
+
+def test_synthetic_signal_detector_returns_not_evaluated_and_rejects_real_refs(client):
+    response = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {"transaction_ref":"SYN-EVENT-MISSING","occurred_at":"2026-12-12T10:00:00Z"},
+        "history": {},
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["risk_score"] is None
+    assert body["not_evaluated_count"] >= 10
+    invalid = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {"transaction_ref":"REAL-TRANSACTION-001","occurred_at":"2026-12-12T10:00:00Z"},
+        "history": {},
+    })
+    assert invalid.status_code == 422
