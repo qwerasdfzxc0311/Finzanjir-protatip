@@ -56,6 +56,12 @@ def _result(signal_id: str, status: str, reason: str, **extra: Any) -> dict[str,
     }
 
 
+def _reject_unknown_fields(value: dict[str, Any], allowed: set[str], label: str) -> None:
+    unknown = set(value) - allowed
+    if unknown:
+        raise ValueError(f"{label} contains unsupported fields: " + ", ".join(sorted(unknown)))
+
+
 def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     if payload.get("synthetic") is not True:
         raise ValueError("only synthetic signal detection is supported")
@@ -63,6 +69,37 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     history = payload.get("history", {})
     if not isinstance(event, dict) or not isinstance(history, dict):
         raise ValueError("event and history must be objects")
+    _reject_unknown_fields(event, {
+        "transaction_ref", "occurred_at", "event_type", "amount",
+        "account_ref", "sender_account_ref", "recipient_ref", "card_ref",
+        "device_ref", "phone_ref", "network_type", "session_started_at",
+        "password_reset_at",
+    }, "event")
+    _reject_unknown_fields(history, {
+        "average_amount", "baseline_history_complete", "transaction_limit",
+        "transaction_history_complete", "recent_transactions",
+        "recipient_history_complete", "prior_recipient_refs",
+        "device_history_complete", "known_device_refs",
+        "travel_anomaly", "travel_source", "device_card_history_complete",
+        "device_card_links", "network_reputation_source",
+        "auth_history_complete", "receiver_list_source",
+        "receiver_blacklist_refs", "shared_attribute_history_complete",
+        "shared_attribute_links", "transfer_history_complete", "transfer_edges",
+    }, "history")
+    for list_name, allowed_fields in (
+        ("recent_transactions", {"event_ref","event_type","occurred_at","amount","sender_account_ref","recipient_account_ref","card_ref","device_ref"}),
+        ("device_card_links", {"device_ref","card_ref"}),
+        ("shared_attribute_links", {"attribute_type","attribute_ref","account_ref"}),
+        ("transfer_edges", {"sender_ref","recipient_ref"}),
+    ):
+        records = history.get(list_name, [])
+        if records is not None:
+            if not isinstance(records, list):
+                raise ValueError(f"history.{list_name} must be a list")
+            for item in records:
+                if not isinstance(item, dict):
+                    raise ValueError(f"every history.{list_name} item must be an object")
+                _reject_unknown_fields(item, allowed_fields, f"history.{list_name}")
 
     transaction_ref = event.get("transaction_ref")
     if not _is_ref(transaction_ref):
