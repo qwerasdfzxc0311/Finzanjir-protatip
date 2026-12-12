@@ -109,3 +109,17 @@ def test_data_quality_rejects_non_synthetic_and_sensitive_fields(client):
     base["required_fields"] = ["cvv"]
     assert client.post("/api/data-quality/assess", headers=HEADERS,
                        json={"synthetic": True, **base}).status_code == 422
+
+
+def test_research_hypotheses_are_separate_from_active_risk_rules(client):
+    research = client.get("/api/research/hypotheses")
+    assert research.status_code == 200
+    body = research.json()
+    assert body["status"] == "research_only"
+    assert body["risk_engine_enabled"] is False
+    ids = {item["id"] for item in body["hypotheses"]}
+    assert ids == {"HYP-ATMOS-001", "HYP-SINBAD-001"}
+    rules = client.get("/api/rules").json()
+    rule_ids = {item["id"] for item in rules["indicators"]}
+    assert not ids.intersection(rule_ids)
+    assert all(item["status"] == "research_only" for item in body["hypotheses"])
