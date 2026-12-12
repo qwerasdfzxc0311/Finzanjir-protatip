@@ -59,7 +59,7 @@ Status labels are conservative: `partial`, `boundary_enforced`, `not_implemented
 
 Added `finzanjir_app/traceability.py` and `GET /api/traceability`. The endpoint maps REQ-001…REQ-024 to exact test function names found in `tests/test_platform.py`, distinguishes partial/boundary/blocked coverage from missing direct tests, and records a specific gap for every requirement. It deliberately sets `ci_pass_claim=false`: source-code mapping is not itself a CI pass, full acceptance or independent evaluation.
 
-Current source inspection found direct test functions for 16 of 24 requirements. Eight have no direct mapped test: REQ-010, REQ-011, REQ-012, REQ-015, REQ-020, REQ-021, REQ-023 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
+Current source inspection found direct test functions for 18 of 24 requirements. Six have no direct mapped test: REQ-012, REQ-015, REQ-020, REQ-021, REQ-023 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
 
 The dashboard now renders the requirement-to-test map and explicitly visible gaps. The architecture API and traceability API are read-only; no new production write path was opened.
 
@@ -85,3 +85,8 @@ Transitions are explicit: OPEN → TRIAGED → CONTAINMENT_RECOMMENDED → MONIT
 No automated containment, network isolation, credential revocation, external notification, bank action or recovery drill is implemented. The API records recommendations and status only. L10/L11 free-text fields reuse the synthetic metadata guard against email addresses, long numeric identifiers and sensitive identifier field names.
 
 Tests added for retention policy creation/version collision, tenant-scoped disposition review, non-destructive approval, invalid re-decision, incident lifecycle, invalid transitions, tenant isolation, timezone-aware detection timestamps, PII guard and readiness status. CI run #335 is pending at the time of this update; do not treat the tests as passed until its SQLite, PostgreSQL and JavaScript steps complete successfully.
+
+
+L10 additional governance hardening: disposition requests now require any referenced retention policy to match the requested data category. The requester cannot review their own request; a different actor must record the review. These checks are covered by a dedicated regression test. This is a prototype separation-of-duties guard, not verified identity or production RBAC.
+
+Latest verification: GitHub Actions run #350 on commit `cc1149c26d558582f90c0db86c887d73d9630d38` completed successfully. Dashboard JavaScript syntax passed; SQLite suite: 51 passed; PostgreSQL suite: 51 passed. Three deprecation warnings remain from Starlette/httpx and FastAPI startup event usage. The run is test evidence for this commit, not production certification.
