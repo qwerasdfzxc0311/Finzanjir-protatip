@@ -19,6 +19,7 @@ from .research import list_research_hypotheses
 from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal
+from .requirements_registry import get_requirements, get_requirement
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -368,6 +369,19 @@ def review_appeal(
             "bank records, a transaction or a legal finding."
         ),
     }
+
+
+@app.get("/api/requirements")
+def requirements_registry() -> dict[str, Any]:
+    return get_requirements()
+
+
+@app.get("/api/requirements/{req_id}")
+def requirement_detail(req_id: str) -> dict[str, Any]:
+    result = get_requirement(req_id)
+    if result is None:
+        raise HTTPException(404, "Requirement ID not found.")
+    return result
 
 
 @app.get("/api/signals/registry")
