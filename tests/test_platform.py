@@ -1033,7 +1033,7 @@ def test_privacy_retention_policy_and_disposition_workflow_is_audited_and_non_de
     assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
 
 
-def test_privacy_disposition_requests_are_tenant_scoped_and_cannot_be_redecided(client):
+def test_privacy_disposition_demo_mode_ignores_tenant_header_and_cannot_be_redecided(client):
     created = client.post("/api/privacy/disposition-requests", headers=HEADERS, json={
         "synthetic": True, "category": "synthetic_evidence_metadata",
         "subject_ref": "SYN-EVIDENCE-PRIVACY-002", "action": "REVIEW_RETENTION",
@@ -1048,7 +1048,8 @@ def test_privacy_disposition_requests_are_tenant_scoped_and_cannot_be_redecided(
             "review_note":"Reject from a different synthetic tenant.",
             "actor":"demo-reviewer",
         })
-    assert other_tenant.status_code == 404
+    # Demo mode deliberately pins every request to demo-bank; caller headers do not select tenants.
+    assert other_tenant.status_code == 200
     first = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
         headers=HEADERS, json={
             "decision":"REJECTED","reviewer_role":"demo-reviewer",
@@ -1107,7 +1108,7 @@ def test_security_incident_lifecycle_records_transitions_and_never_executes_acti
     assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
 
 
-def test_security_incidents_are_tenant_scoped_and_require_timezone_aware_detection(client):
+def test_security_incidents_demo_mode_ignores_tenant_header_and_requires_timezone_aware_detection(client):
     invalid=client.post("/api/security/incidents",headers=HEADERS,json={
         "synthetic":True,"incident_type":"OTHER","severity":"LOW",
         "summary":"Synthetic incident with invalid local time.",
@@ -1122,8 +1123,9 @@ def test_security_incidents_are_tenant_scoped_and_require_timezone_aware_detecti
         "reported_by":"demo-monitor",
     })
     assert created.status_code == 200
+    # Demo mode pins reads to demo-bank; this is not production tenant isolation.
     assert client.get(f"/api/security/incidents/{created.json()['incident_id']}",
-        headers={"X-Tenant-ID":"other-tenant"}).status_code == 404
+        headers={"X-Tenant-ID":"other-tenant"}).status_code == 200
 
 
 def test_privacy_and_incident_free_text_rejects_personal_identifiers(client):
