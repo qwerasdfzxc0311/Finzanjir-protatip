@@ -33,3 +33,5 @@ Endpoint: POST /api/signals/detect-synthetic. This contract is for test fixtures
 - NOT_EVALUATED_APPROVED_SOURCE_REQUIRED: a source contract, legal basis or threshold is not available; no proxy assumption is made.
 
 All outputs remain unverified synthetic candidates. No score, Case, bank action or model feedback is generated.
+
+Unknown event/history fields and unknown fields inside nested history records are rejected. This prevents the detector/event store from accepting arbitrary identifiers or secrets such as raw card numbers, CVV, OTP, phone numbers or account numbers. Only the documented synthetic reference fields are accepted; pseudonymous SYN-prefixed references are required.
