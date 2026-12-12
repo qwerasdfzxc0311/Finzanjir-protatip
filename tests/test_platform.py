@@ -1,7 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from finzanjir_app.main import app
+from finzanjir_app.main import app, startup
+
+from finzanjir_app.store import PostgresConnection, storage_backend
 
 HEADERS = {"X-Tenant-ID": "test-bank"}
 
@@ -540,3 +542,29 @@ def test_data_quality_blocks_camelcase_secrets_and_raw_identifiers_but_allows_re
             "synthetic": True, "required_fields": ["amount"], "records": [bad],
         })
         assert response.status_code == 422
+
+
+def test_health_exposes_ephemeral_sqlite_storage_warning(client, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("FINZANJIR_DATABASE_URL", raising=False)
+    health = client.get("/api/health").json()
+    assert health["storage_backend"] == "sqlite"
+    assert health["storage_durability"] == "sqlite_local_only_ephemeral_on_render_free"
+
+
+def test_production_startup_fails_closed_without_postgres(monkeypatch):
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("FINZANJIR_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="requires a configured PostgreSQL"):
+        startup()
+
+
+def test_postgres_schema_adapter_translates_autoincrement_and_placeholders():
+    connection = object.__new__(PostgresConnection)
+    statements = []
+    connection.execute = lambda sql, params=(): statements.append(sql)
+    connection.executescript(
+        "CREATE TABLE audit_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT);"
+    )
+    assert "BIGSERIAL PRIMARY KEY" in statements[0]
