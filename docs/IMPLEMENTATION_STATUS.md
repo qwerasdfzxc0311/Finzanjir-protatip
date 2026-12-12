@@ -10,6 +10,7 @@ Updated: 2026-12-12
 | Human review | Implemented in prototype | Review API + audit event |
 | Hash-chained audit | Implemented in prototype | Audit verification endpoint |
 | Tenant-scoped reads/writes | Prototype-level | `X-Tenant-ID` filter; not production isolation |
+| Research hypothesis validation | Synthetic-only validation record workflow; never activates scoring | `finzanjir_app/research_validation.py`, `/api/research/validations` |
 | 16-layer readiness view | Status declared, not certified | `GET /api/readiness` |
 | Live bank API | Disabled | No credentials or connector |
 | Cross-bank exchange | Disabled | No data-sharing contract |
@@ -19,6 +20,9 @@ Updated: 2026-12-12
 | Independent security/model audit | Not completed | Required before pilot |
 
 ## Next engineering gates
+
+The research validation workflow is implemented on branch `implementation/research-validation-gate-v1`; CI run 31 passed. It is not deployed to Render or merged to `main`. The workflow records synthetic assessment metadata only; it does not validate external evidence, grant legal authority, or activate SINBAD/ATMOS as Risk Engine indicators.
+
 
 1. Add managed PostgreSQL and database-enforced tenant isolation.
 2. Replace single API-key option with bank SSO/OIDC, scoped service identities and MFA.
