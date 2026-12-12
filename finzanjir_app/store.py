@@ -55,6 +55,18 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_graph_edges_case
         ON case_graph_edges(tenant_id, case_id, created_at);
+        CREATE TABLE IF NOT EXISTS case_appeals (
+          appeal_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
+          request_ref TEXT NOT NULL, issue_type TEXT NOT NULL, message TEXT NOT NULL,
+          requested_correction TEXT NOT NULL, status TEXT NOT NULL,
+          resolution TEXT, reviewer_role TEXT, reviewer_note TEXT,
+          created_at TEXT NOT NULL, resolved_at TEXT,
+          UNIQUE(tenant_id, request_ref),
+          FOREIGN KEY(case_id) REFERENCES cases(case_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_case_appeals_case
+        ON case_appeals(tenant_id, case_id, created_at);
+
 
         """)
 
@@ -354,3 +366,119 @@ def cross_match_entity(tenant_id: str, entity_type: str, entity_ref: str) -> dic
             "Source authentication remains not_verified.",
         ],
     }
+
+
+def create_case_appeal(
+    tenant_id: str, case_id: str, appeal: dict[str, Any], actor: str
+) -> dict[str, Any] | None:
+    now = datetime.now(timezone.utc).isoformat()
+    appeal_id = "APL-" + uuid4().hex[:12].upper()
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        try:
+            db.execute(
+                """INSERT INTO case_appeals (
+                appeal_id,tenant_id,case_id,request_ref,issue_type,message,
+                requested_correction,status,created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?)""",
+                (appeal_id, tenant_id, case_id, appeal["request_ref"],
+                 appeal["issue_type"], appeal["message"],
+                 appeal["requested_correction"], "RECEIVED", now),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("request_ref already exists for this tenant") from exc
+        payload = {
+            "appeal_id": appeal_id, "request_ref": appeal["request_ref"],
+            "issue_type": appeal["issue_type"], "status": "RECEIVED",
+            "correction_applied": False, "data_mode": "synthetic",
+        }
+        append_audit(
+            db, tenant_id=tenant_id, case_id=case_id,
+            event_type="CitizenAppealReceived", actor=actor, payload=payload,
+        )
+        row = db.execute(
+            "SELECT * FROM case_appeals WHERE appeal_id=?", (appeal_id,)
+        ).fetchone()
+        return _appeal_dict(row)
+
+
+def _appeal_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "appeal_id": row["appeal_id"],
+        "case_id": row["case_id"],
+        "request_ref": row["request_ref"],
+        "issue_type": row["issue_type"],
+        "message": row["message"],
+        "requested_correction": row["requested_correction"],
+        "status": row["status"],
+        "resolution": row["resolution"],
+        "reviewer_role": row["reviewer_role"],
+        "reviewer_note": row["reviewer_note"],
+        "created_at": row["created_at"],
+        "resolved_at": row["resolved_at"],
+        "correction_applied": False,
+        "data_mode": "synthetic",
+    }
+
+
+def list_case_appeals(tenant_id: str, case_id: str) -> list[dict[str, Any]] | None:
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        rows = db.execute(
+            """SELECT * FROM case_appeals
+               WHERE tenant_id=? AND case_id=? ORDER BY created_at DESC""",
+            (tenant_id, case_id),
+        ).fetchall()
+        return [_appeal_dict(row) for row in rows]
+
+
+def resolve_case_appeal(
+    tenant_id: str, appeal_id: str, *, resolution: str,
+    reviewer_role: str, reviewer_note: str, actor: str
+) -> dict[str, Any] | None:
+    allowed = {
+        "CORRECTION_ACCEPTED_FOR_PROCESSING",
+        "NO_CHANGE_REQUIRED",
+        "MORE_INFORMATION_REQUIRED",
+    }
+    if resolution not in allowed:
+        raise ValueError("unsupported appeal resolution")
+    now = datetime.now(timezone.utc).isoformat()
+    status = "UNDER_REVIEW" if resolution == "MORE_INFORMATION_REQUIRED" else "RESOLVED"
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM case_appeals WHERE tenant_id=? AND appeal_id=?",
+            (tenant_id, appeal_id),
+        ).fetchone()
+        if not row:
+            return None
+        if row["status"] == "RESOLVED":
+            raise ValueError("appeal is already resolved")
+        db.execute(
+            """UPDATE case_appeals
+               SET status=?,resolution=?,reviewer_role=?,reviewer_note=?,resolved_at=?
+               WHERE tenant_id=? AND appeal_id=?""",
+            (status, resolution, reviewer_role, reviewer_note, now, tenant_id, appeal_id),
+        )
+        append_audit(
+            db, tenant_id=tenant_id, case_id=row["case_id"],
+            event_type="CitizenAppealReviewed", actor=actor,
+            payload={
+                "appeal_id": appeal_id, "resolution": resolution, "status": status,
+                "correction_applied": False,
+                "note": "This records a review outcome only; it does not modify source evidence or bank records.",
+            },
+        )
+        updated = db.execute(
+            "SELECT * FROM case_appeals WHERE tenant_id=? AND appeal_id=?",
+            (tenant_id, appeal_id),
+        ).fetchone()
+        return _appeal_dict(updated)
