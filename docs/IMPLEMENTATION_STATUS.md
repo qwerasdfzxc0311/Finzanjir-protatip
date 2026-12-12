@@ -1,0 +1,32 @@
+# FINZANJIR implementation status
+
+Updated: 2026-12-12
+
+| Capability | Current state | Evidence |
+|---|---|---|
+| Synthetic risk scoring | Implemented in prototype | `finzanjir_app/risk.py` |
+| Explainable indicator contributions | Implemented in prototype | API response reason codes |
+| Case creation | Implemented in prototype | SQLite demo store |
+| Human review | Implemented in prototype | Review API + audit event |
+| Hash-chained audit | Implemented in prototype | Audit verification endpoint |
+| Tenant-scoped reads/writes | Prototype-level | `X-Tenant-ID` filter; not production isolation |
+| 16-layer readiness view | Status declared, not certified | `GET /api/readiness` |
+| Live bank API | Disabled | No credentials or connector |
+| Cross-bank exchange | Disabled | No data-sharing contract |
+| Transaction block/freeze/reversal | Not supported | No bank action endpoint |
+| Production storage | Not ready | SQLite prototype only |
+| Production authentication/RBAC | Not ready | Optional single API key is not enterprise IAM |
+| Independent security/model audit | Not completed | Required before pilot |
+
+## Next engineering gates
+
+1. Add managed PostgreSQL and database-enforced tenant isolation.
+2. Replace single API-key option with bank SSO/OIDC, scoped service identities and MFA.
+3. Add event idempotency, signed message envelopes, schema registry and replay protection.
+4. Add configurable rule governance, approvals, rollback and shadow evaluation.
+5. Add privacy retention/deletion workflows and auditable data export.
+6. Add observability, SLOs, backup/restore and incident response drills.
+7. Add bank-specific adapter only after written authorisation and an approved field-level data contract.
+8. Complete penetration testing, threat modelling, independent model validation and legal review.
+
+A successful build or synthetic test is not production readiness, bank integration, legal compliance or security certification.
