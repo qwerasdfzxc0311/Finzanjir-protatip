@@ -59,7 +59,7 @@ Status labels are conservative: `partial`, `boundary_enforced`, `not_implemented
 
 Added `finzanjir_app/traceability.py` and `GET /api/traceability`. The endpoint maps REQ-001…REQ-024 to exact test function names found in `tests/test_platform.py`, distinguishes partial/boundary/blocked coverage from missing direct tests, and records a specific gap for every requirement. It deliberately sets `ci_pass_claim=false`: source-code mapping is not itself a CI pass, full acceptance or independent evaluation.
 
-Current source inspection found direct test functions for 21 of 24 requirements. Three have no direct mapped test: REQ-020, REQ-021 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
+Current source inspection found direct test functions for 22 of 24 requirements. Two have no direct mapped test: REQ-020 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
 
 The dashboard now renders the requirement-to-test map and explicitly visible gaps. The architecture API and traceability API are read-only; no new production write path was opened.
 
@@ -121,3 +121,17 @@ Latest verification: GitHub Actions run #391 passed on code commit `6414b3dea633
 ## Repository/deployment correction note
 
 Two L15/L16 module files were briefly created on the default `main` branch by mistake; they were not imported by the then-current `main.py`. Both files were deleted from `main`. Render auto-deployed the intermediate commits; the corrective deployment for revert commit `84483666c36983cea9409ecf68c7901bd0e364cf` is now reported `live`. The two module files are absent from `main` and exist only on `implementation/research-validation-gate-v1`. The Render service configuration remains linked to `main`; the branch implementation remains unmerged and undeployed. This incident must not be described as “main/Render never changed”.
+
+
+## L04 Human Oversight, L06 Data Disclosure and L09 Citizen Transparency — access policy contract
+
+Added `finzanjir_app/access_governance.py` with a default-deny role permission matrix, explicit prohibited bank/credential actions, and field visibility sets for Case, Evidence and Appeal resources. API:
+- `GET /api/access/policy`
+- `POST /api/access/evaluate`
+- `GET /api/access/fields/{role}/{resource}`
+
+The policy denies unknown roles/actions and explicitly denies bank transaction execution, blocking/freezing/reversal and credential/secret reads. Citizen, analyst, reviewer, privacy officer, security officer, auditor, bank operator and system administrator permissions are described. Field sets are role/resource-specific and sensitive fields are excluded. Dashboard displays the policy matrix.
+
+Critical limitation: this is a declarative policy contract only. It is not connected to verified principals, authentication/session identity, endpoint dependencies, response serializers or export execution. Production RBAC/ABAC is not implemented; production writes remain disabled. Demo tenant pinning is not production tenant isolation.
+
+Tests cover default deny, role permissions, explicit prohibited actions, sensitive field exclusion, unknown roles and updated readiness states. GitHub Actions run #415 passed on code commit `750e81102dbabbee5c32a27d71888efd8b376b65`: dashboard JavaScript syntax passed; SQLite 62 passed; PostgreSQL 62 passed. Three deprecation warnings remain.
