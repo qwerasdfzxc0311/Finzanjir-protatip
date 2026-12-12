@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from typing import Any
 
 RULE_VERSION = "fz-risk-rules-0.1.0"
@@ -15,6 +15,7 @@ INDICATORS = {
     "authentication_failures": ("Repeated authentication failures precede the event", 10, "authentication"),
 }
 
+
 @dataclass(frozen=True)
 class RiskResult:
     score: int
@@ -22,12 +23,19 @@ class RiskResult:
     score_meaning: str
     indicators: list[dict[str, Any]]
     evidence_count: int
+    evidence_reference_count: int
     independent_families: int
     case_recommended: bool
     rule_version: str
     data_mode: str = "synthetic"
 
-def evaluate(features: dict[str, Any], *, threshold: int = 61) -> RiskResult:
+
+def evaluate(
+    features: dict[str, Any],
+    *,
+    threshold: int = 61,
+    evidence: dict[str, dict[str, Any]] | None = None,
+) -> RiskResult:
     if not isinstance(features, dict):
         raise ValueError("features must be an object")
     if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 100:
@@ -35,6 +43,18 @@ def evaluate(features: dict[str, Any], *, threshold: int = 61) -> RiskResult:
     unknown = set(features) - set(INDICATORS)
     if unknown:
         raise ValueError("unsupported feature(s): " + ", ".join(sorted(unknown)))
+    if evidence is None:
+        evidence = {}
+    if not isinstance(evidence, dict):
+        raise ValueError("indicator_evidence must be an object")
+    unsupported_evidence = set(evidence) - set(INDICATORS)
+    if unsupported_evidence:
+        raise ValueError("unsupported evidence feature(s): " + ", ".join(sorted(unsupported_evidence)))
+
+    active = {key for key, value in features.items() if value is True}
+    unrelated_evidence = set(evidence) - active
+    if unrelated_evidence:
+        raise ValueError("evidence may only be attached to active features: " + ", ".join(sorted(unrelated_evidence)))
 
     items: list[dict[str, Any]] = []
     families: set[str] = set()
@@ -44,6 +64,34 @@ def evaluate(features: dict[str, Any], *, threshold: int = 61) -> RiskResult:
             raise ValueError(f"{key} must be boolean")
         if value:
             label, weight, family = INDICATORS[key]
+            context = evidence.get(key)
+            if context is not None:
+                if not isinstance(context, dict):
+                    raise ValueError(f"{key} evidence must be an object")
+                required = {"evidence_ref", "source_type", "observed_at", "limitations"}
+                if not required.issubset(context):
+                    raise ValueError(f"{key} evidence is missing required provenance fields")
+                if context["source_type"] not in {
+                    "synthetic_transaction", "synthetic_device", "synthetic_session",
+                    "synthetic_recipient", "synthetic_authentication",
+                }:
+                    raise ValueError(f"{key} evidence source_type is unsupported")
+                if not isinstance(context["evidence_ref"], str) or not context["evidence_ref"].strip():
+                    raise ValueError(f"{key} evidence_ref must be non-empty")
+                if not isinstance(context["observed_at"], str) or not context["observed_at"].strip():
+                    raise ValueError(f"{key} observed_at must be non-empty")
+                if not isinstance(context["limitations"], str) or len(context["limitations"].strip()) < 5:
+                    raise ValueError(f"{key} limitations must contain at least 5 characters")
+                declared_reliability = context.get("declared_reliability")
+                if declared_reliability is not None and (
+                    isinstance(declared_reliability, bool)
+                    or not isinstance(declared_reliability, int)
+                    or not 0 <= declared_reliability <= 100
+                ):
+                    raise ValueError(f"{key} declared_reliability must be an integer from 0 to 100")
+            else:
+                declared_reliability = None
+
             score += weight
             families.add(family)
             items.append({
@@ -51,7 +99,13 @@ def evaluate(features: dict[str, Any], *, threshold: int = 61) -> RiskResult:
                 "description": label,
                 "weight": weight,
                 "family": family,
-                "evidence_status": "synthetic_observation",
+                "evidence_status": "synthetic_reference_attached" if context else "synthetic_feature_only",
+                "evidence_ref": context.get("evidence_ref") if context else None,
+                "source_type": context.get("source_type") if context else None,
+                "observed_at": context.get("observed_at") if context else None,
+                "declared_reliability": declared_reliability,
+                "source_authentication": "not_verified",
+                "limitations": context.get("limitations") if context else "No independent source reference supplied.",
                 "contribution": weight,
             })
 
@@ -74,6 +128,7 @@ def evaluate(features: dict[str, Any], *, threshold: int = 61) -> RiskResult:
         score_meaning="Prioritisation score only; not a probability, proof, guilt finding or bank decision.",
         indicators=items,
         evidence_count=len(items),
+        evidence_reference_count=sum(1 for item in items if item["evidence_ref"]),
         independent_families=len(families),
         case_recommended=recommended,
         rule_version=RULE_VERSION,
