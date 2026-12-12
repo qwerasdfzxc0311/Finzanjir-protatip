@@ -152,8 +152,8 @@ def readiness() -> dict[str, Any]:
         ("L12", "Knowledge Governance & AI Reliability", "versioned_synthetic_knowledge_review_and_unknown_answer_abstention_source_authentication_unverified"),
         ("L13", "Testing & Independent Evaluation", "ci_tests_sqlite_and_postgres_independent_evaluation_pending"),
         ("L14", "Bank Integration Readiness", "disabled_pending_bank_authorisation"),
-        ("L15", "Performance & Capacity Management", "planned"),
-        ("L16", "Impact & Harm Reduction", "synthetic_outcome_tracking_no_pilot_impact_measurement"),
+        ("L15", "Performance & Capacity Management", "bounded_in_process_synthetic_benchmark_no_http_or_database_load_test"),
+        ("L16", "Impact & Harm Reduction", "synthetic_confusion_matrix_and_cohort_metrics_no_real_world_impact_measurement"),
     ]
     return {
         "product": "FINZANJIR",
