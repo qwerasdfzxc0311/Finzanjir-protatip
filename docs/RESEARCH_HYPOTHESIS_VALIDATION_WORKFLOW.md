@@ -10,6 +10,8 @@ The concept-derived validation sequence is: observation/source → provenance ch
 - Required metadata: source description, collection method, sample definition, period, alternative explanations, lawful-use assessment, minimised fields, repeatability, data quality, FP/FN analysis, privacy/security review, reviewer role, decision and version.
 - Tenant-scoped storage and an audit-chain event for every record.
 - Read endpoint for recorded validation assessments.
+- Dashboard form for entering and listing synthetic validation records.
+- Free-text metadata rejects email addresses, long numeric identifiers and explicit sensitive identifier field names.
 - ISO date validation and rejection of reversed periods.
 - API writes are disabled outside demo mode because the current service does not yet provide role-based authorisation or verified source authentication.
 - ACCEPTED_PENDING_RULE_RELEASE is deliberately not a rule activation. It means the assessment may be considered by a separate rule-governance process.
