@@ -81,7 +81,7 @@ def health() -> dict[str, str]:
 def readiness() -> dict[str, Any]:
     layers = [
         ("L01", "Evidence & Data Provenance", "partial"),
-        ("L02", "Data Quality & Reliability", "planned"),
+        ("L02", "Data Quality & Reliability", "synthetic_quality_checks"),
         ("L03", "Risk & Uncertainty", "synthetic_prototype"),
         ("L04", "Human Oversight & Correction", "partial"),
         ("L05", "Rule & Model Governance", "partial"),
