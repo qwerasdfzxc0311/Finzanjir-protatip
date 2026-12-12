@@ -9,7 +9,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from .signal_registry import BASE_SIGNALS
 
 
 def _ts(value: Any) -> datetime | None:
@@ -37,9 +36,11 @@ def _is_ref(value: Any) -> bool:
 
 
 def _refs(values: Any) -> list[str]:
-    if not isinstance(values, list):
+    if values is None:
         return []
-    return [x for x in values if _is_ref(x)]
+    if not isinstance(values, list) or any(not _is_ref(x) for x in values):
+        raise ValueError("all entity references in lists must use SYN- identifiers")
+    return values
 
 
 def _result(signal_id: str, status: str, reason: str, **extra: Any) -> dict[str, Any]:
@@ -86,6 +87,27 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     ):
         if value is not None and not _is_ref(value):
             raise ValueError(f"event.{name} must use a SYN- reference")
+
+    for list_name in ("prior_recipient_refs", "known_device_refs", "receiver_blacklist_refs"):
+        _refs(history.get(list_name))
+    for list_name, ref_fields in (
+        ("recent_transactions", ("event_ref", "card_ref", "sender_account_ref", "recipient_account_ref", "device_ref")),
+        ("device_card_links", ("device_ref", "card_ref")),
+        ("shared_attribute_links", ("attribute_ref", "account_ref")),
+        ("transfer_edges", ("sender_ref", "recipient_ref")),
+    ):
+        records = history.get(list_name, [])
+        if records is None:
+            continue
+        if not isinstance(records, list):
+            raise ValueError(f"history.{list_name} must be a list")
+        for item in records:
+            if not isinstance(item, dict):
+                raise ValueError(f"every history.{list_name} item must be an object")
+            for field in ref_fields:
+                value = item.get(field)
+                if value is not None and not _is_ref(value):
+                    raise ValueError(f"history.{list_name}.{field} must use a SYN- reference")
 
     results: list[dict[str, Any]] = []
 
@@ -221,8 +243,12 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-012 — password reset followed by transfer; 2 minutes is from a small-signal example.
     reset_at = _ts(event.get("password_reset_at"))
-    if reset_at is None:
-        results.append(_result("SIG-012", "NOT_EVALUATED_MISSING_DATA", "A timezone-aware password-reset timestamp is required."))
+    if history.get("auth_history_complete") is not True:
+        results.append(_result("SIG-012", "NOT_EVALUATED_MISSING_DATA", "Complete authentication history is required."))
+    elif event.get("password_reset_at") is None:
+        results.append(_result("SIG-012", "NOT_DETECTED", "No password-reset event is recorded in the supplied complete synthetic authentication history."))
+    elif reset_at is None:
+        results.append(_result("SIG-012", "NOT_EVALUATED_MISSING_DATA", "Password-reset timestamp must be timezone-aware ISO-8601."))
     else:
         gap = (occurred_at - reset_at).total_seconds()
         detected = 0 <= gap <= 120
@@ -244,17 +270,16 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     if not _is_ref(account_ref) or not isinstance(shared_links, list) or history.get("shared_attribute_history_complete") is not True:
         results.append(_result("SIG-014", "NOT_EVALUATED_MISSING_DATA", "Account reference and complete shared-attribute history are required."))
     else:
-        shared_count = 1
+        shared_accounts = {account_ref}
         for item in shared_links:
-            if not isinstance(item, dict):
-                continue
             same_phone = _is_ref(phone_ref) and item.get("attribute_type") == "phone" and item.get("attribute_ref") == phone_ref
             same_device = _is_ref(device_ref) and item.get("attribute_type") == "device" and item.get("attribute_ref") == device_ref
             if (same_phone or same_device) and _is_ref(item.get("account_ref")):
-                shared_count += 1
+                shared_accounts.add(item["account_ref"])
+        shared_count = len(shared_accounts)
         results.append(_result("SIG-014", "DETECTED_CANDIDATE" if shared_count >= 2 else "NOT_DETECTED",
-                               f"{shared_count} account references share a supplied phone/device reference; exact policy threshold requires specialist approval.",
-                               shared_account_count=shared_count, threshold_note="Prototype checks 2+ references; source says shared attributes but does not specify a numeric threshold."))
+                               f"{shared_count} distinct account references share a supplied phone/device reference; exact policy threshold requires specialist approval.",
+                               shared_account_count=shared_count, threshold_note="Prototype checks 2+ distinct references; source says shared attributes but does not specify a numeric threshold."))
 
     # SIG-015 — exact directed 3-edge cycle A→B→C→A.
     edges = history.get("transfer_edges", [])
