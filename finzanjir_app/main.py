@@ -368,7 +368,7 @@ def case_timeline(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, A
 
 class EvidenceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    evidence_ref: str = Field(min_length=5, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
     source_type: Literal["synthetic_transaction", "synthetic_device", "synthetic_session", "synthetic_recipient"]
     observed_at: str = Field(min_length=10, max_length=40)
     reliability: int = Field(ge=0, le=100)
