@@ -519,3 +519,24 @@ def test_case_outcome_is_audited_but_synthetic_labels_are_not_feedback_eligible(
     assert len(listed["outcomes"]) == 1
     assert listed["feedback_eligible"] is False
     assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+
+def test_data_quality_blocks_camelcase_secrets_and_raw_identifiers_but_allows_refs(client):
+    record = {
+        "record_ref": "SYN-QUALITY-SECRET-01",
+        "entity_ref": "SYN-TXN-QUALITY-01",
+        "observed_at": "2026-12-12T10:00:00Z",
+        "fields": {"amount": 100, "card_ref": "SYN-CARD-REF-01", "device_ref": "SYN-DEVICE-REF-01"},
+    }
+    allowed = client.post("/api/data-quality/assess", headers=HEADERS, json={
+        "synthetic": True, "required_fields": ["amount", "card_ref"],
+        "records": [record],
+    })
+    assert allowed.status_code == 200
+
+    for secret_key in ("cardNumber", "otp_code", "phoneNumber", "accountNumber"):
+        bad = {**record, "record_ref": f"SYN-QUALITY-BAD-{secret_key}", "fields": {"amount": 100, secret_key: "synthetic-placeholder"}}
+        response = client.post("/api/data-quality/assess", headers=HEADERS, json={
+            "synthetic": True, "required_fields": ["amount"], "records": [bad],
+        })
+        assert response.status_code == 422
