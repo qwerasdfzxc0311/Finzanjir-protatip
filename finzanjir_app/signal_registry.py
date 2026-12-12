@@ -108,3 +108,46 @@ def get_signal(signal_id: str) -> dict[str, Any] | None:
         if item["example_id"] == signal_id:
             return item
     return None
+
+
+def match_illustrative_rules(signal_ids: list[str]) -> dict[str, Any]:
+    supplied = set(signal_ids)
+    known = {item["id"] for item in BASE_SIGNALS}
+    unknown = supplied - known
+    if unknown:
+        raise ValueError("unsupported formal signal ID(s): " + ", ".join(sorted(unknown)))
+    if len(supplied) != len(signal_ids):
+        raise ValueError("duplicate signal IDs are not allowed")
+
+    matched: list[dict[str, Any]] = []
+    for rule in ILLUSTRATIVE_RULES:
+        required = set(rule["signal_ids"])
+        if rule["rule_id"] == "EXAMPLE-02":
+            is_match = supplied == required
+        else:
+            is_match = required.issubset(supplied)
+        if is_match:
+            matched.append({
+                **rule,
+                "match_type": "source_scenario_match",
+                "activation": False,
+                "risk_score_effect": False,
+                "case_creation": False,
+                "score_interpretation": "Source example only; not a calibrated or production Risk Score.",
+            })
+    return {
+        "supplied_signal_ids": signal_ids,
+        "matched_rules": matched,
+        "match_count": len(matched),
+        "mode": "shadow_scenario_matching_only",
+        "formal_rules_active": False,
+        "risk_score_effect": False,
+        "case_creation": False,
+        "data_mode": "synthetic",
+        "limitations": [
+            "Only three illustrative source scenarios are represented.",
+            "Signal weights and production thresholds are not defined by this matcher.",
+            "Source score/band conflicts are returned without silent normalisation.",
+            "No bank data, real source verification or automated bank action is involved.",
+        ],
+    }
