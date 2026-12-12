@@ -11,6 +11,7 @@ Updated: 2026-12-12
 | Case graph | Evidence-backed synthetic edges within one Case; no inference | `case_graph_edges`, `/api/cases/{case_id}/graph` |
 | Cross-Match | Tenant-scoped exact-reference search over explicit synthetic graph edges only | `/api/cross-match`; no fuzzy identity resolution or risk-score effect |
 | Human review | Implemented in prototype | Review API + audit event |
+| Citizen appeal/correction intake | Synthetic-only request and review workflow; actual correction is a separate controlled step | `/api/cases/{case_id}/appeals`, `/api/appeals/{appeal_id}/review` |
 | Hash-chained audit | Implemented in prototype | Audit verification endpoint |
 | Tenant-scoped reads/writes | Prototype-level | `X-Tenant-ID` filter; not production isolation |
 | Research hypothesis validation | Synthetic-only validation record workflow; never activates scoring | `finzanjir_app/research_validation.py`, `/api/research/validations` |
