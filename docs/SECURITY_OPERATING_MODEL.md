@@ -27,3 +27,11 @@ The current rule weights are transparent prototype parameters, not statistically
 
 ## 16-layer status discipline
 The readiness endpoint is a status register, not a certification. `planned` and `partial` must not be represented as complete. A green CI run means only the checked tests passed for that commit.
+
+
+## Database and durability
+- Local development and synthetic tests use SQLite via FINZANJIR_DB_PATH.
+- PostgreSQL is selected when DATABASE_URL or FINZANJIR_DATABASE_URL is configured. Store queries retain the same parameterised API; schema initialisation creates the tables/indexes.
+- FINZANJIR_AUTH_MODE=production now fails startup if PostgreSQL is not configured. Production writes remain disabled until RBAC and source governance exist.
+- Health reports the active backend and marks durability as unverified until backup/restore testing is completed.
+- The current Render Free web service cannot use persistent disks; its local SQLite file is lost on restart, spin-down or redeploy. Render's Free Postgres also expires after 30 days and has no backups. It may be useful for short-lived tests, but it is not an acceptable long-term production store. A durable managed database and tested backup/restore policy are required before production.
