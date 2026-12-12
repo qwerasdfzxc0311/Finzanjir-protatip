@@ -196,6 +196,14 @@ def test_research_validation_rejects_non_synthetic_and_unknown_hypothesis(client
     payload["hypothesis_id"] = "HYP-NOT-REGISTERED"
     assert client.post("/api/research/validations", headers=HEADERS, json=payload).status_code == 422
 
+    payload["hypothesis_id"] = "HYP-ATMOS-001"
+    payload["source_description"] = "Synthetic example contains phone number 998901234567"
+    assert client.post("/api/research/validations", headers=HEADERS, json=payload).status_code == 422
+
+    payload["source_description"] = "Synthetic example source record for validation workflow"
+    payload["lawful_basis_assessment"] = "Contact person test@example.com was provided"
+    assert client.post("/api/research/validations", headers=HEADERS, json=payload).status_code == 422
+
 
 def test_production_mode_disables_all_writes_until_rbac_is_available(client, monkeypatch):
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
