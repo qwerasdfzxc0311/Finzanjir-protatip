@@ -18,6 +18,11 @@ def test_health_and_readiness_are_explicit_about_demo_scope(client):
     assert data["stage"] == "synthetic_prototype"
     assert data["bank_integration"] == "disabled"
     assert data["transaction_blocking"] == "not_supported"
+    assert data["storage"]["production_requires_postgresql"] is True
+    statuses = {x["id"]: x["status"] for x in data["layers"]}
+    assert statuses["L05"] == "read_only_source_registry_no_rule_activation"
+    assert statuses["L08"] == "synthetic_case_graph_exact_reference_cross_match"
+    assert statuses["L09"] == "synthetic_appeal_intake_review"
 
 def test_high_risk_synthetic_flow_opens_case_and_audit_verifies(client):
     response = client.post("/api/demo/run", headers=HEADERS, json={
