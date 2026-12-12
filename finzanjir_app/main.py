@@ -42,13 +42,19 @@ class DemoRunRequest(BaseModel):
 
 class HumanReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    decision: Literal["BENIGN", "CONFIRMED_FRAUD", "NEED_MORE_INFO"]
+    decision: Literal["NOT_SUBSTANTIATED", "ESCALATE_TO_BANK", "NEED_MORE_INFO"]
     reason: str = Field(min_length=8, max_length=1000)
     actor: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:@ -]+$")
 
+# Render runs the process from the repository root. The environment override
+# allows a controlled alternative without hard-coding a deployment hostname.
+static_dir = Path(os.getenv("FINZANJIR_STATIC_DIR", str(Path.cwd() / "static")))
+if not static_dir.is_dir():
+    static_dir = Path(__file__).resolve().parent.parent / "static"
+
 @app.get("/", include_in_schema=False)
 def dashboard() -> FileResponse:
-    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "index.html")
+    return FileResponse(static_dir / "index.html")
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
@@ -126,11 +132,10 @@ def human_review(case_id: str, request: HumanReviewRequest, tenant: str = Depend
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
     return {"case": result, "decision_recorded_by": request.actor,
-            "note": "Human review recorded; FINZANJIR did not execute a bank action."}
+            "note": "Human review recorded; this is not a legal finding and no bank action was executed."}
 
 @app.get("/api/audit/verify")
 def audit_verify(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return verify_audit(tenant)
 
-static_dir = Path(__file__).resolve().parent.parent / "static"
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
