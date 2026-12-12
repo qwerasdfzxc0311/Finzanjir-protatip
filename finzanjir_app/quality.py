@@ -3,7 +3,28 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
-SENSITIVE_KEYS = {"pan", "card_number", "primary_account_number", "cvv", "cvc", "otp", "pin", "password", "secret", "private_key"}
+SENSITIVE_KEYS = {
+    "pan", "cardnumber", "primaryaccountnumber", "cvv", "cvc", "otp", "pin",
+    "password", "secret", "privatekey", "accountnumber", "phone", "phonenumber",
+    "mobile", "email", "fullname", "nationalid", "passport", "dateofbirth",
+    "dob", "address",
+}
+
+
+def _is_sensitive_key(value: str) -> bool:
+    normalised = "".join(ch for ch in value.lower() if ch.isalnum())
+    # Pseudonymous references such as card_ref/device_ref are permitted;
+    # raw identifiers and authentication secrets are not.
+    if normalised.endswith("ref"):
+        return False
+    return any(
+        normalised == token or normalised.startswith(token) or normalised.endswith(token)
+        for token in SENSITIVE_KEYS
+    )
+
+
+def _contains_sensitive_keys(fields: dict[str, Any]) -> bool:
+    return any(_is_sensitive_key(str(key)) for key in fields)
 
 def _parse_time(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -18,7 +39,7 @@ def assess_quality(records: list[dict[str, Any]], required_fields: list[str], st
         raise ValueError("at most 100 records are accepted per assessment")
     if not 1 <= stale_after_hours <= 8760:
         raise ValueError("stale_after_hours must be from 1 to 8760")
-    if SENSITIVE_KEYS.intersection({x.lower() for x in required_fields}):
+    if any(_is_sensitive_key(x) for x in required_fields):
         raise ValueError("sensitive authentication or card fields are prohibited")
     now = datetime.now(timezone.utc)
     refs = [r["record_ref"] for r in records]
@@ -31,7 +52,7 @@ def assess_quality(records: list[dict[str, Any]], required_fields: list[str], st
         if (now - observed).total_seconds() > stale_after_hours * 3600:
             stale.append(record["record_ref"])
         fields = record["fields"]
-        if SENSITIVE_KEYS.intersection({x.lower() for x in fields}):
+        if _contains_sensitive_keys(fields):
             raise ValueError("sensitive authentication or card fields are prohibited")
         absent = sorted(f for f in required_fields if fields.get(f) is None or fields.get(f) == "")
         if absent:
