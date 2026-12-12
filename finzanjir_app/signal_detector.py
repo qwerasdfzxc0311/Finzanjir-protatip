@@ -109,7 +109,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                 if value is not None and not _is_ref(value):
                     raise ValueError(f"history.{list_name}.{field} must use a SYN- reference")
 
-    recent_history_valid = all(
+    recent_history_valid = recent_is_list and all(
         isinstance(item, dict)
         and _is_ref(item.get("event_ref"))
         and _ts(item.get("occurred_at")) is not None
@@ -155,9 +155,9 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
         ))
 
     # SIG-002 — 3 or more card transactions within one minute.
-    recent = history.get("recent_transactions", [])
-    if not isinstance(recent, list):
-        recent = []
+    recent_raw = history.get("recent_transactions", [])
+    recent_is_list = isinstance(recent_raw, list)
+    recent = recent_raw if recent_is_list else []
     if not _is_ref(card_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-002", "NOT_EVALUATED_MISSING_DATA", "Card reference and complete recent transaction history are required."))
     elif not recent_history_valid:
