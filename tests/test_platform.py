@@ -982,12 +982,12 @@ def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
     rows = {x["req_id"]: x for x in body["requirements"]}
     assert len(rows) == 24
     assert "test_synthetic_data_quality_detects_duplicates_missing_and_conflicts" in rows["REQ-002"]["test_names"]
-    assert rows["REQ-010"]["coverage"] == "gap_no_direct_test"
-    assert rows["REQ-011"]["test_names"] == []
+    assert rows["REQ-010"]["coverage"] == "partial"
+    assert rows["REQ-011"]["coverage"] == "partial"
     assert rows["REQ-014"]["coverage"] == "blocked"
     assert rows["REQ-024"]["coverage"] == "gap_no_direct_test"
     assert body["requirements_without_direct_test"] == [
-        "REQ-010", "REQ-011", "REQ-012", "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
+        "REQ-012", "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
     ]
 
 
