@@ -568,3 +568,28 @@ def test_postgres_schema_adapter_translates_autoincrement_and_placeholders():
         "CREATE TABLE audit_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT);"
     )
     assert "BIGSERIAL PRIMARY KEY" in statements[0]
+
+
+def test_source_signal_registry_is_complete_read_only_and_not_activated(client):
+    response = client.get("/api/signals/registry")
+    assert response.status_code == 200
+    registry = response.json()
+    assert registry["base_signal_count"] == 15
+    assert registry["small_signal_example_count"] == 10
+    assert registry["advanced_signal_count"] == 6
+    assert registry["risk_engine_activation"]["formal_registry_signals_active"] is False
+    assert registry["risk_engine_activation"]["weights_calibrated"] is False
+    assert all(x["weight"] is None for x in registry["base_signals"])
+    assert registry["current_prototype_engine"]["aligned_to_formal_registry"] is False
+    assert registry["app_scanner_scope"]["status"] == "future_v2_0_not_in_current_apk"
+
+    signal = client.get("/api/signals/SIG-006")
+    assert signal.status_code == 200
+    assert signal.json()["status"] == "source_registry_not_activated"
+    advanced = client.get("/api/signals/ADV-03")
+    assert advanced.status_code == 200
+    assert advanced.json()["status"] == "future_v2_0_requires_bank_integration"
+    assert client.get("/api/signals/UNKNOWN-999").status_code == 404
+
+    rules = client.get("/api/rules").json()
+    assert "SIG-006" not in {x["id"] for x in rules["indicators"]}
