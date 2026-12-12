@@ -4,7 +4,8 @@ Updated: 2026-12-12
 
 | Capability | Current state | Evidence |
 |---|---|---|
-| Synthetic risk scoring | Implemented in prototype | `finzanjir_app/risk.py` |
+| Synthetic risk scoring | Implemented in prototype; weights not calibrated | `finzanjir_app/risk.py` |
+| Indicator provenance | Optional synthetic evidence references, timestamps and limitations; source authentication not verified | `finzanjir_app/risk.py`, `POST /api/demo/run` |
 | Explainable indicator contributions | Implemented in prototype | API response reason codes |
 | Case creation | Implemented in prototype | SQLite demo store |
 | Human review | Implemented in prototype | Review API + audit event |
