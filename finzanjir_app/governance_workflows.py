@@ -109,6 +109,10 @@ def create_disposition_request(tenant_id: str, request: dict[str, Any], actor: s
             policy=db.execute("SELECT policy_id FROM privacy_retention_policies WHERE tenant_id=? AND policy_id=?",
                               (tenant_id,request["policy_ref"])).fetchone()
             if not policy: raise ValueError("retention policy not found in this tenant")
+            policy_row=db.execute("SELECT category FROM privacy_retention_policies WHERE tenant_id=? AND policy_id=?",
+                                  (tenant_id,request["policy_ref"])).fetchone()
+            if policy_row["category"] != request["category"]:
+                raise ValueError("retention policy category does not match the disposition request")
         db.execute("""INSERT INTO privacy_disposition_requests
           (request_id,tenant_id,category,subject_ref,action,reason,policy_ref,status,
            requested_by,created_at,executed)
@@ -143,6 +147,8 @@ def review_disposition_request(tenant_id: str, request_id: str, *, decision: str
         if not row:return None
         if row["status"] not in {"PENDING_REVIEW","UNDER_REVIEW"}:
             raise ValueError("privacy disposition request is already decided")
+        if actor == row["requested_by"]:
+            raise ValueError("requester cannot review their own privacy disposition request")
         db.execute("""UPDATE privacy_disposition_requests
           SET status=?,reviewed_by=?,review_note=?,reviewed_at=?
           WHERE tenant_id=? AND request_id=?""",
