@@ -267,3 +267,78 @@ def test_indicator_provenance_rejects_naive_time_and_inactive_feature_refs(clien
     base["indicator_evidence"]["new_device"]["observed_at"] = "2026-12-12T10:00:00Z"
     base["features"]["new_device"] = False
     assert client.post("/api/demo/run", headers=HEADERS, json=base).status_code == 422
+
+
+def test_case_graph_requires_existing_evidence_and_never_infers_links(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-GRAPH-01",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    assert created is not None
+    case_id = created["case_id"]
+    evidence = client.post(f"/api/cases/{case_id}/evidence", headers=HEADERS, json={
+        "evidence_ref": "SYN-GRAPH-EVD-01",
+        "source_type": "synthetic_device",
+        "observed_at": "2026-12-12T10:00:00Z",
+        "reliability": 55,
+        "description": "Synthetic relationship evidence for graph test",
+        "limitations": "Synthetic only; source authenticity is not verified",
+    })
+    assert evidence.status_code == 200
+
+    edge_payload = {
+        "synthetic": True,
+        "source_entity_type": "card_reference",
+        "source_entity_ref": "SYN-CARD-001",
+        "relationship_type": "uses",
+        "target_entity_type": "device_reference",
+        "target_entity_ref": "SYN-DEVICE-001",
+        "evidence_ref": "SYN-GRAPH-EVD-01",
+        "observed_at": "2026-12-12T10:00:00Z",
+        "declared_confidence": 70,
+        "limitations": "Synthetic relationship; not proof of common control",
+    }
+    added = client.post(f"/api/cases/{case_id}/graph/edges", headers=HEADERS, json=edge_payload)
+    assert added.status_code == 200
+    assert added.json()["source_authentication"] == "not_verified"
+    assert added.json()["risk_score_effect"] is False
+
+    graph = client.get(f"/api/cases/{case_id}/graph", headers=HEADERS).json()
+    assert len(graph["nodes"]) == 2
+    assert len(graph["edges"]) == 1
+    assert graph["inference_performed"] is False
+    assert graph["cross_case_matching"] is False
+    assert graph["edges"][0]["declared_confidence"] == 70
+
+    duplicate = client.post(f"/api/cases/{case_id}/graph/edges", headers=HEADERS, json=edge_payload)
+    assert duplicate.status_code == 422
+
+
+def test_case_graph_rejects_edges_without_case_evidence(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-GRAPH-02",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    payload = {
+        "synthetic": True,
+        "source_entity_type": "card_reference",
+        "source_entity_ref": "SYN-CARD-002",
+        "relationship_type": "uses",
+        "target_entity_type": "device_reference",
+        "target_entity_ref": "SYN-DEVICE-002",
+        "evidence_ref": "MISSING-EVIDENCE",
+        "observed_at": "2026-12-12T10:00:00Z",
+        "limitations": "No evidence record has been attached",
+    }
+    response = client.post(
+        f"/api/cases/{created['case_id']}/graph/edges", headers=HEADERS, json=payload
+    )
+    assert response.status_code == 422
