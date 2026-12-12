@@ -22,7 +22,7 @@ TRACE: dict[str, dict[str, Any]] = {
     "REQ-012": {"tests":["test_knowledge_entry_requires_review_and_returns_source_backed_demo_answer","test_knowledge_conflicts_cannot_be_approved_and_new_version_supersedes_old","test_knowledge_api_rejects_non_synthetic_and_personal_data"],"coverage":"partial","gap":"Source authentication, document ingestion, retrieval evaluation, answer quality metrics and independent review remain unimplemented."},
     "REQ-013": {"tests":["test_layer_requirements_registry_contains_24_unapproved_source_requirements","test_sixteen_layer_architecture_is_complete_and_explicit_about_gates"],"coverage":"partial","gap":"No automated REQ-to-test-to-CI-artifact traceability or independent evaluation exists yet."},
     "REQ-014": {"tests":["test_production_startup_fails_closed_without_postgres","test_production_mode_disables_all_writes_until_rbac_is_available"],"coverage":"blocked","gap":"No bank authorisation, data contract, sandbox, mTLS/OAuth or integration test exists."},
-    "REQ-015": {"tests":[],"coverage":"gap_no_direct_test","gap":"No workload model, SLO, load, capacity or recovery test exists."},
+    "REQ-015": {"tests":["test_l15_bounded_performance_benchmark_is_read_only_and_reports_limits","test_readiness_reflects_l15_and_l16_measurement_harnesses"],"coverage":"partial","gap":"HTTP concurrency, database throughput, memory, saturation, recovery and SLO tests remain absent."},
     "REQ-016": {"tests":["test_case_outcome_is_audited_but_synthetic_labels_are_not_feedback_eligible"],"coverage":"partial","gap":"No pilot baseline, authorised labels, subgroup analysis or measured harm-reduction result exists."},
     "REQ-017": {"tests":["test_layer_requirements_registry_contains_24_unapproved_source_requirements"],"coverage":"partial","gap":"No complete requirement→test→run→artifact→defect→change chain is persisted."},
     "REQ-018": {"tests":["test_production_mode_disables_all_writes_until_rbac_is_available"],"coverage":"partial","gap":"Write lock is not equivalent to tested egress denial or revoked-source permission enforcement."},
@@ -30,7 +30,7 @@ TRACE: dict[str, dict[str, Any]] = {
     "REQ-020": {"tests":[],"coverage":"gap_no_direct_test","gap":"CI executes regression suites, but no requirement-specific before/after regression gate is mapped."},
     "REQ-021": {"tests":[],"coverage":"gap_no_direct_test","gap":"RBAC/ABAC roles and field-level read/export restrictions are not implemented."},
     "REQ-022": {"tests":["test_synthetic_signal_event_ingestion_is_idempotent_and_audited","test_case_signal_event_link_requires_explicit_review_and_is_idempotent"],"coverage":"partial","gap":"No timeout/disconnect fault-injection or transactional outbox recovery test exists."},
-    "REQ-023": {"tests":[],"coverage":"gap_no_direct_test","gap":"No KPI metric dictionary, denominator, cohort definition or reproducible calculation test exists."},
+    "REQ-023": {"tests":["test_l16_synthetic_impact_metrics_have_correct_denominators_and_cohorts","test_l16_zero_denominator_is_null_and_non_synthetic_labels_are_rejected"],"coverage":"partial","gap":"Pilot baseline, authorised real labels, subgroup adequacy and independent harm evaluation remain absent."},
     "REQ-024": {"tests":[],"coverage":"gap_no_direct_test","gap":"No formal release blocker, authorised exception or signed release checklist test exists."},
 }
 
