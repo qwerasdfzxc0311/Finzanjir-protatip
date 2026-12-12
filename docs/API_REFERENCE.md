@@ -5,6 +5,8 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 ## Read-only endpoints
 - `GET /api/health` — service status, data mode and authentication mode.
 - `GET /api/readiness` — current implementation status of all 16 architecture layers and production gates.
+- `GET /api/requirements` — read-only 24-item requirements/test register from the 16-layer source document, with separate source status and prototype coverage.
+- `GET /api/requirements/{req_id}` — retrieve one REQ-001…REQ-024 requirement.
 - `GET /api/signals/registry` — read-only source catalogue: 15 base signals, 10 small-signal examples, 6 future advanced signals and illustrative rule scenarios.
 - `GET /api/signals/{signal_id}` — read one catalogue item. Catalogue entries are not activated Risk Engine rules.
 - `GET /api/rules` — active transparent prototype feature IDs, weights and calibration status; these generic features are not the formal SIG registry.
