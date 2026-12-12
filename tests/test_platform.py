@@ -83,3 +83,29 @@ def test_rules_and_case_evidence_are_traceable(client):
     assert evidence.json()["source_authentication"] == "not_verified"
     assert len(client.get(f"/api/cases/{created['case_id']}/timeline", headers=HEADERS).json()["events"]) == 2
     assert len(client.get(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS).json()["evidence"]) == 1
+
+def test_synthetic_data_quality_detects_duplicates_missing_and_conflicts(client):
+    response = client.post("/api/data-quality/assess", headers=HEADERS, json={
+        "synthetic": True, "required_fields": ["amount", "currency", "device_ref"],
+        "stale_after_hours": 24, "records": [
+            {"record_ref": "R-1", "entity_ref": "TX-1", "observed_at": "2026-12-12T10:00:00Z",
+             "fields": {"amount": 100, "currency": "UZS", "device_ref": "D-1"}},
+            {"record_ref": "R-1", "entity_ref": "TX-1", "observed_at": "2026-12-12T10:00:00Z",
+             "fields": {"amount": 200, "currency": "UZS"}},
+        ]})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["quality_status"] == "REVIEW_REQUIRED"
+    assert body["duplicate_record_refs"] == ["R-1"]
+    assert body["conflicting_values"][0]["field"] == "amount"
+    assert body["missing_required_fields"][0]["missing_fields"] == ["device_ref"]
+
+def test_data_quality_rejects_non_synthetic_and_sensitive_fields(client):
+    base = {"required_fields": ["amount"], "records": [
+        {"record_ref": "R-2", "entity_ref": "TX-2", "observed_at": "2026-12-12T10:00:00Z",
+         "fields": {"amount": 10}}]}
+    assert client.post("/api/data-quality/assess", headers=HEADERS,
+                       json={"synthetic": False, **base}).status_code == 400
+    base["required_fields"] = ["cvv"]
+    assert client.post("/api/data-quality/assess", headers=HEADERS,
+                       json={"synthetic": True, **base}).status_code == 422
