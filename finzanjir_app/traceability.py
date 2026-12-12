@@ -1,0 +1,64 @@
+"""Honest requirement-to-test traceability for the 24 source requirements.
+
+Only exact test function names found in the repository are listed. A test's presence
+is not a claim that the source requirement is fully accepted or independently verified.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+TRACE: dict[str, dict[str, Any]] = {
+    "REQ-001": {"tests":["test_rules_and_case_evidence_are_traceable","test_case_evidence_requires_timezone_aware_iso_timestamp","test_indicator_provenance_is_explained_but_unverified_reliability_does_not_change_score"],"coverage":"partial","gap":"External source authentication and immutable source-to-result replay are not tested."},
+    "REQ-002": {"tests":["test_synthetic_data_quality_detects_duplicates_missing_and_conflicts","test_data_quality_rejects_non_synthetic_and_sensitive_fields","test_data_quality_blocks_camelcase_secrets_and_raw_identifiers_but_allows_refs"],"coverage":"partial","gap":"Approved bank schemas, freshness contracts and temporal consistency are not tested."},
+    "REQ-003": {"tests":["test_high_risk_synthetic_flow_opens_case_and_audit_verifies","test_indicator_provenance_is_explained_but_unverified_reliability_does_not_change_score","test_synthetic_event_detector_evaluates_all_15_source_signals_without_scoring"],"coverage":"partial","gap":"Formal uncertainty model, calibrated weights and independent FP/FN evaluation are absent."},
+    "REQ-004": {"tests":["test_case_is_tenant_scoped_and_requires_human_review","test_synthetic_appeal_lifecycle_is_audited_without_mutating_evidence","test_appeal_requires_synthetic_mode_and_duplicate_request_ref_is_rejected"],"coverage":"partial","gap":"Verified reviewer identity, RBAC and append-only downstream correction propagation are absent."},
+    "REQ-005": {"tests":["test_source_signal_registry_is_complete_read_only_and_not_activated","test_research_validation_gate_is_persisted_and_never_activates_scoring"],"coverage":"partial","gap":"Authorised approvals, signed releases, shadow release gates and rollback are not implemented."},
+    "REQ-006": {"tests":["test_production_mode_disables_all_writes_until_rbac_is_available"],"coverage":"boundary_only","gap":"No purpose-bound disclosure, recipient registry, lawful-basis enforcement or field-level export test exists."},
+    "REQ-007": {"tests":["test_synthetic_event_detector_evaluates_all_15_source_signals_without_scoring","test_synthetic_signal_event_ingestion_is_idempotent_and_audited","test_signal_event_ingestion_rejects_non_synthetic_payload"],"coverage":"boundary_only","gap":"No bank action exists; timeout, retry orchestration and human escalation are not tested."},
+    "REQ-008": {"tests":["test_case_graph_requires_existing_evidence_and_never_infers_links","test_case_graph_rejects_edges_without_case_evidence","test_cross_match_returns_only_explicit_exact_reference_links","test_case_signal_event_link_requires_explicit_review_and_is_idempotent"],"coverage":"partial","gap":"Authorised event contracts, event-time semantics and verified entity resolution are absent."},
+    "REQ-009": {"tests":["test_synthetic_appeal_lifecycle_is_audited_without_mutating_evidence","test_appeal_requires_synthetic_mode_and_duplicate_request_ref_is_rejected"],"coverage":"partial","gap":"Citizen authentication and privacy-filtered citizen portal are not implemented."},
+    "REQ-010": {"tests":[],"coverage":"gap_no_direct_test","gap":"No approved retention schedule, deletion/archive workflow or backup lifecycle test exists."},
+    "REQ-011": {"tests":[],"coverage":"gap_no_direct_test","gap":"No incident intake, escalation, evidence preservation or recovery drill test exists."},
+    "REQ-012": {"tests":[],"coverage":"gap_no_direct_test","gap":"The governed knowledge/AI reliability service is outside this bank platform test suite."},
+    "REQ-013": {"tests":["test_layer_requirements_registry_contains_24_unapproved_source_requirements","test_sixteen_layer_architecture_is_complete_and_explicit_about_gates"],"coverage":"partial","gap":"No automated REQ-to-test-to-CI-artifact traceability or independent evaluation exists yet."},
+    "REQ-014": {"tests":["test_production_startup_fails_closed_without_postgres","test_production_mode_disables_all_writes_until_rbac_is_available"],"coverage":"blocked","gap":"No bank authorisation, data contract, sandbox, mTLS/OAuth or integration test exists."},
+    "REQ-015": {"tests":[],"coverage":"gap_no_direct_test","gap":"No workload model, SLO, load, capacity or recovery test exists."},
+    "REQ-016": {"tests":["test_case_outcome_is_audited_but_synthetic_labels_are_not_feedback_eligible"],"coverage":"partial","gap":"No pilot baseline, authorised labels, subgroup analysis or measured harm-reduction result exists."},
+    "REQ-017": {"tests":["test_layer_requirements_registry_contains_24_unapproved_source_requirements"],"coverage":"partial","gap":"No complete requirement→test→run→artifact→defect→change chain is persisted."},
+    "REQ-018": {"tests":["test_production_mode_disables_all_writes_until_rbac_is_available"],"coverage":"partial","gap":"Write lock is not equivalent to tested egress denial or revoked-source permission enforcement."},
+    "REQ-019": {"tests":["test_research_validation_migrates_legacy_table_with_source_reference"],"coverage":"partial","gap":"No independent reviewer rerun with pinned environment and fixture digest is recorded."},
+    "REQ-020": {"tests":[],"coverage":"gap_no_direct_test","gap":"CI executes regression suites, but no requirement-specific before/after regression gate is mapped."},
+    "REQ-021": {"tests":[],"coverage":"gap_no_direct_test","gap":"RBAC/ABAC roles and field-level read/export restrictions are not implemented."},
+    "REQ-022": {"tests":["test_synthetic_signal_event_ingestion_is_idempotent_and_audited","test_case_signal_event_link_requires_explicit_review_and_is_idempotent"],"coverage":"partial","gap":"No timeout/disconnect fault-injection or transactional outbox recovery test exists."},
+    "REQ-023": {"tests":[],"coverage":"gap_no_direct_test","gap":"No KPI metric dictionary, denominator, cohort definition or reproducible calculation test exists."},
+    "REQ-024": {"tests":[],"coverage":"gap_no_direct_test","gap":"No formal release blocker, authorised exception or signed release checklist test exists."},
+}
+
+def get_traceability() -> dict[str, Any]:
+    rows = []
+    counts: dict[str, int] = {}
+    for index in range(1, 25):
+        req_id = f"REQ-{index:03d}"
+        item = TRACE[req_id]
+        status = item["coverage"]
+        counts[status] = counts.get(status, 0) + 1
+        rows.append({
+            "req_id": req_id,
+            "test_names": item["tests"],
+            "test_count": len(item["tests"]),
+            "coverage": status,
+            "test_source_present": bool(item["tests"]),
+            "ci_pass_claim": False,
+            "gap": item["gap"],
+        })
+    return {
+        "source_status": "TAKLIF / TASDIQLANMAGAN",
+        "requirement_count": len(rows),
+        "mapped_test_count": sum(row["test_count"] for row in rows),
+        "requirements_with_test_source": sum(1 for row in rows if row["test_source_present"]),
+        "requirements_without_direct_test": [row["req_id"] for row in rows if not row["test_source_present"]],
+        "coverage_counts": counts,
+        "ci_pass_claim": False,
+        "note": "This endpoint maps exact test function names found in the repository. It does not assert that each test passed, fully satisfies a source requirement, or constitutes independent evaluation.",
+        "requirements": rows,
+    }
