@@ -1376,3 +1376,43 @@ def test_readiness_reflects_l15_and_l16_measurement_harnesses(client):
     layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
     assert layers["L15"] == "bounded_in_process_synthetic_benchmark_no_http_or_database_load_test"
     assert layers["L16"] == "synthetic_confusion_matrix_and_cohort_metrics_no_real_world_impact_measurement"
+
+
+def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
+    policy=client.get("/api/access/policy").json()
+    assert policy["default_decision"] == "DENY"
+    assert policy["identity_verification"] == "not_implemented"
+    assert policy["rbac_enforcement"] == "policy_contract_only"
+    assert policy["production_writes_enabled"] is False
+    allowed=client.post("/api/access/evaluate",json={
+        "role":"analyst","action":"evidence.read","resource":"evidence"
+    }).json()
+    assert allowed["decision"] == "ALLOW_POLICY_ONLY"
+    assert allowed["enforced_in_production"] is False
+    denied=client.post("/api/access/evaluate",json={
+        "role":"bank_operator","action":"bank_action.execute","resource":"transaction"
+    }).json()
+    assert denied["decision"] == "DENY"
+    unknown=client.post("/api/access/evaluate",json={
+        "role":"unknown_role","action":"case.read","resource":"case"
+    }).json()
+    assert unknown["decision"] == "DENY"
+
+
+def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(client):
+    citizen=client.get("/api/access/fields/citizen/case").json()
+    assert "masked_card_last4" in citizen["visible_fields"]
+    assert "pan" not in citizen["visible_fields"]
+    assert "cvv" in citizen["sensitive_fields_denied"]
+    analyst=client.get("/api/access/fields/analyst/evidence").json()
+    assert "evidence_ref" in analyst["visible_fields"]
+    unknown=client.get("/api/access/fields/unknown/case").json()
+    assert unknown["visible_fields"] == []
+    assert unknown["field_policy_defined"] is False
+
+
+def test_readiness_reflects_l04_l06_l09_access_contracts(client):
+    layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
+    assert layers["L04"] == "synthetic_review_appeal_and_declarative_roles_no_verified_identity_or_rbac_enforcement"
+    assert layers["L06"] == "external_sharing_disabled_field_disclosure_contract_not_enforced_in_serializers"
+    assert layers["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
