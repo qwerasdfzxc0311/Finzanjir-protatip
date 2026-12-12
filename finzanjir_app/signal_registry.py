@@ -84,6 +84,11 @@ def get_registry() -> dict[str, Any]:
             "data_mode": "synthetic",
             "weights_calibrated": False,
         },
+        "app_scanner_scope": {
+            "items": ["Overlay/draw-over-other-apps permissions", "Screen recording/mirroring state", "Root/Jailbreak state", "Suspicious unrelated app permissions"],
+            "status": "future_v2_0_not_in_current_apk",
+            "note": "These are scanner responsibilities in the advanced-signals document, not additional activated SIG IDs."
+        },
         "sources": [
             "FINZANJIR_Signal_Reyestri.docx (v1.0)",
             "FINZANJIR_Kichik_Signallar.docx",
