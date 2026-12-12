@@ -853,3 +853,37 @@ def test_case_signal_event_link_does_not_infer_missing_events(client):
         },
     )
     assert response.status_code == 404
+
+
+def test_synthetic_signal_detector_rejects_unapproved_nested_fields(client):
+    response = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-EXTRA-FIELD",
+            "occurred_at": "2026-12-12T10:00:00Z",
+            "cvv": "123",
+        },
+        "history": {},
+    })
+    assert response.status_code == 422
+    nested = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-NESTED-EXTRA",
+            "occurred_at": "2026-12-12T10:00:00Z",
+        },
+        "history": {
+            "recent_transactions": [{
+                "event_ref": "SYN-RECENT-EXTRA",
+                "event_type": "outgoing",
+                "occurred_at": "2026-12-12T09:59:00Z",
+                "amount": 10,
+                "sender_account_ref": "SYN-ACCOUNT-A",
+                "recipient_account_ref": "SYN-ACCOUNT-B",
+                "card_ref": "SYN-CARD-A",
+                "device_ref": "SYN-DEVICE-A",
+                "otp_code": "123456",
+            }],
+        },
+    })
+    assert nested.status_code == 422
