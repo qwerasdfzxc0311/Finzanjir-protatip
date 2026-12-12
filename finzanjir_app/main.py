@@ -128,22 +128,22 @@ def health() -> dict[str, str]:
 @app.get("/api/readiness")
 def readiness() -> dict[str, Any]:
     layers = [
-        ("L01", "Evidence & Data Provenance", "partial"),
-        ("L02", "Data Quality & Reliability", "synthetic_quality_checks"),
-        ("L03", "Risk & Uncertainty", "synthetic_prototype"),
-        ("L04", "Human Oversight & Correction", "partial"),
-        ("L05", "Rule & Model Governance", "partial"),
+        ("L01", "Evidence & Data Provenance", "synthetic_provenance_references_no_source_authentication"),
+        ("L02", "Data Quality & Reliability", "synthetic_quality_checks_sensitive_fields_blocked"),
+        ("L03", "Risk & Uncertainty", "synthetic_prototype_uncalibrated"),
+        ("L04", "Human Oversight & Correction", "synthetic_review_appeal_and_outcome_records_no_rbac"),
+        ("L05", "Rule & Model Governance", "read_only_source_registry_no_rule_activation"),
         ("L06", "Data Disclosure & Sharing Control", "boundary_enforced_no_external_sharing"),
         ("L07", "Automation Safety & Control", "boundary_enforced_no_bank_actions"),
-        ("L08", "Transaction Chain & Case Correlation", "partial"),
+        ("L08", "Transaction Chain & Case Correlation", "synthetic_case_graph_exact_reference_cross_match"),
         ("L09", "Citizen Transparency & Appeal", "synthetic_appeal_intake_review"),
         ("L10", "Privacy & Data Lifecycle", "planned"),
         ("L11", "Security Incident Response", "planned"),
         ("L12", "Knowledge Governance & AI Reliability", "planned"),
-        ("L13", "Testing & Independent Evaluation", "ci_tests_only_independent_evaluation_pending"),
+        ("L13", "Testing & Independent Evaluation", "ci_tests_sqlite_and_postgres_independent_evaluation_pending"),
         ("L14", "Bank Integration Readiness", "disabled_pending_bank_authorisation"),
         ("L15", "Performance & Capacity Management", "planned"),
-        ("L16", "Impact & Harm Reduction", "planned"),
+        ("L16", "Impact & Harm Reduction", "synthetic_outcome_tracking_no_pilot_impact_measurement"),
     ]
     return {
         "product": "FINZANJIR",
@@ -154,7 +154,12 @@ def readiness() -> dict[str, Any]:
         "real_customer_data": "not_accepted",
         "layers": [{"id": layer_id, "name": name, "status": status}
                    for layer_id, name, status in layers],
-        "production_gate": "bank agreement, legal review, security audit, independent evaluation and operational acceptance required",
+        "storage": {
+            "backend": storage_backend(),
+            "durability": "unverified_until_backup_restore_test",
+            "production_requires_postgresql": True,
+        },
+        "production_gate": "durable PostgreSQL with tested backup/restore, RBAC, source authentication, approved signal weights/contracts, bank agreement, legal review, security audit, independent evaluation and operational acceptance required",
     }
 
 @app.get("/api/demo/scenarios")
