@@ -795,3 +795,61 @@ def test_signal_event_ingestion_rejects_non_synthetic_payload(client):
         "history": {},
     })
     assert response.status_code == 400
+
+
+def test_case_signal_event_link_requires_explicit_review_and_is_idempotent(client):
+    case = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-LINK-CASE-001",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    event_payload = {
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-LINK-CASE-001",
+            "occurred_at": "2026-12-12T10:00:00Z",
+        },
+        "history": {},
+    }
+    assert client.post("/api/signal-events", json=event_payload).status_code == 200
+    url = f"/api/cases/{case['case_id']}/signal-events/SYN-EVENT-LINK-CASE-001"
+    link_payload = {
+        "synthetic": True,
+        "link_reason": "Reviewer linked this synthetic signal event to the existing Case for context.",
+        "reviewer_role": "demo-reviewer",
+    }
+    first = client.post(url, headers=HEADERS, json=link_payload)
+    assert first.status_code == 200
+    assert first.json()["replayed"] is False
+    assert first.json()["risk_score_effect"] is False
+    replay = client.post(url, headers=HEADERS, json=link_payload)
+    assert replay.status_code == 200
+    assert replay.json()["replayed"] is True
+    linked = client.get(f"/api/cases/{case['case_id']}/signal-events", headers=HEADERS).json()
+    assert len(linked["signal_events"]) == 1
+    assert linked["signal_events"][0]["event_ref"] == "SYN-EVENT-LINK-CASE-001"
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+
+def test_case_signal_event_link_does_not_infer_missing_events(client):
+    case = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-LINK-CASE-002",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    response = client.post(
+        f"/api/cases/{case['case_id']}/signal-events/SYN-NOT-FOUND",
+        headers=HEADERS,
+        json={
+            "synthetic": True,
+            "link_reason": "This event does not exist in the tenant event store.",
+            "reviewer_role": "demo-reviewer",
+        },
+    )
+    assert response.status_code == 404
