@@ -970,3 +970,22 @@ def test_layer_detail_is_case_insensitive_and_unknown_layer_is_404(client):
     assert response.status_code == 200
     assert response.json()["name"] == "Privacy & Data Lifecycle"
     assert client.get("/api/layers/L99").status_code == 404
+
+
+def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
+    response = client.get("/api/traceability")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requirement_count"] == 24
+    assert body["source_status"] == "TAKLIF / TASDIQLANMAGAN"
+    assert body["ci_pass_claim"] is False
+    rows = {x["req_id"]: x for x in body["requirements"]}
+    assert len(rows) == 24
+    assert "test_synthetic_data_quality_detects_duplicates_missing_and_conflicts" in rows["REQ-002"]["test_names"]
+    assert rows["REQ-010"]["coverage"] == "gap_no_direct_test"
+    assert rows["REQ-011"]["test_names"] == []
+    assert rows["REQ-014"]["coverage"] == "blocked"
+    assert rows["REQ-024"]["coverage"] == "gap_no_direct_test"
+    assert body["requirements_without_direct_test"] == [
+        "REQ-010", "REQ-011", "REQ-012", "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
+    ]
