@@ -889,3 +889,23 @@ def test_synthetic_signal_detector_rejects_unapproved_nested_fields(client):
         },
     })
     assert nested.status_code == 422
+
+
+def test_travel_and_network_signals_require_pseudonymous_ip_geo_refs(client):
+    response = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-NO-IP-GEO",
+            "occurred_at": "2026-12-12T03:00:00Z",
+            "network_type": "vpn",
+        },
+        "history": {
+            "travel_anomaly": True,
+            "travel_source": "synthetic_test_fixture",
+            "network_reputation_source": "synthetic_test_fixture",
+        },
+    })
+    assert response.status_code == 200
+    signals = {x["signal_id"]: x for x in response.json()["signals"]}
+    assert signals["SIG-007"]["status"] == "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED"
+    assert signals["SIG-009"]["status"] == "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED"
