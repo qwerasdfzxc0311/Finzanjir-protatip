@@ -5,12 +5,13 @@ import re
 import json
 import hmac
 from pathlib import Path
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from .risk import evaluate
 from .quality import assess_quality
@@ -50,7 +51,13 @@ def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -
     return tenant
 
 def write_guard(tenant: str = Depends(tenant_id)) -> None:
-    # tenant_id enforces the production key check; demo mode is synthetic-only.
+    # API-key authentication alone is not role-based authorisation. Keep every
+    # mutating route closed outside the synthetic demo until RBAC and governance exist.
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() != "demo":
+        raise HTTPException(
+            503,
+            "Write operations are disabled until RBAC, source verification and bank data governance are implemented.",
+        )
     return None
 
 class DemoRunRequest(BaseModel):
@@ -276,6 +283,17 @@ class EvidenceRequest(BaseModel):
     reliability: int = Field(ge=0, le=100)
     description: str = Field(min_length=5, max_length=500)
     limitations: str = Field(min_length=5, max_length=500)
+
+    @field_validator("observed_at")
+    @classmethod
+    def require_timezone_aware_timestamp(cls, value: str) -> str:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("observed_at must be a valid ISO-8601 timestamp") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("observed_at must include a timezone")
+        return value
 
 @app.post("/api/cases/{case_id}/evidence", dependencies=[Depends(write_guard)])
 def record_evidence(case_id: str, request: EvidenceRequest, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
