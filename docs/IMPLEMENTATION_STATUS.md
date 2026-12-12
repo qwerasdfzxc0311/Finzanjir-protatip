@@ -59,7 +59,7 @@ Status labels are conservative: `partial`, `boundary_enforced`, `not_implemented
 
 Added `finzanjir_app/traceability.py` and `GET /api/traceability`. The endpoint maps REQ-001…REQ-024 to exact test function names found in `tests/test_platform.py`, distinguishes partial/boundary/blocked coverage from missing direct tests, and records a specific gap for every requirement. It deliberately sets `ci_pass_claim=false`: source-code mapping is not itself a CI pass, full acceptance or independent evaluation.
 
-Current source inspection found direct test functions for 18 of 24 requirements. Six have no direct mapped test: REQ-012, REQ-015, REQ-020, REQ-021, REQ-023 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
+Current source inspection found direct test functions for 19 of 24 requirements. Five have no direct mapped test: REQ-015, REQ-020, REQ-021, REQ-023 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
 
 The dashboard now renders the requirement-to-test map and explicitly visible gaps. The architecture API and traceability API are read-only; no new production write path was opened.
 
@@ -90,3 +90,17 @@ Tests added for retention policy creation/version collision, tenant-scoped dispo
 L10 additional governance hardening: disposition requests now require any referenced retention policy to match the requested data category. The requester cannot review their own request; a different actor must record the review. These checks are covered by a dedicated regression test. This is a prototype separation-of-duties guard, not verified identity or production RBAC.
 
 Latest verification: GitHub Actions run #350 on commit `cc1149c26d558582f90c0db86c887d73d9630d38` completed successfully. Dashboard JavaScript syntax passed; SQLite suite: 51 passed; PostgreSQL suite: 51 passed. Three deprecation warnings remain from Starlette/httpx and FastAPI startup event usage. The run is test evidence for this commit, not production certification.
+
+
+## L12 Knowledge Governance & AI Reliability — synthetic workflow increment
+
+Added `finzanjir_app/knowledge_governance.py` and APIs:
+- `GET/POST /api/knowledge/entries`
+- `POST /api/knowledge/entries/{entry_id}/review`
+- `GET /api/knowledge/answer/{topic_key}`
+
+Knowledge entries are versioned and retain a synthetic source reference, source title/locator, evidence summary, uncertainty, conflict notes and reviewer trail. Entries begin in `REVIEW_REQUIRED`; the author cannot review their own entry. Conflicting claims cannot be approved. A newly approved version supersedes the previous approved demo entry for the same topic. Unknown topics return `INSUFFICIENT_EVIDENCE` with no answer. An available answer includes its source locator and `source_authentication=not_verified`; it is explicitly demo-only and has no Risk Engine effect.
+
+The dashboard now supports creating a knowledge entry, reviewing it for demo use, and looking up an approved demo answer by exact topic key. No LLM generation, public-source ingestion, source authentication or independent answer-quality evaluation is claimed.
+
+Tests cover unknown-answer abstention, reviewer separation, source metadata, approval, conflicts, version supersession, PII rejection and non-synthetic rejection. GitHub Actions run #368 on commit `5e451af5076713c523bda2646b66373291c0358d` passed: dashboard JavaScript syntax, SQLite 55 passed, PostgreSQL 55 passed. Three deprecation warnings remain. The test evidence applies to this source commit; any later docs-only update does not alter source code.
