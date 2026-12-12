@@ -18,6 +18,7 @@ from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
 from .research_validation import init_validation_store, create_validation, list_validations
+from .signal_registry import get_registry, get_signal
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -362,6 +363,19 @@ def review_appeal(
             "bank records, a transaction or a legal finding."
         ),
     }
+
+
+@app.get("/api/signals/registry")
+def signals_registry() -> dict[str, Any]:
+    return get_registry()
+
+
+@app.get("/api/signals/{signal_id}")
+def signal_detail(signal_id: str) -> dict[str, Any]:
+    result = get_signal(signal_id)
+    if result is None:
+        raise HTTPException(404, "Signal ID not found in the source registry catalogue.")
+    return result
 
 
 @app.get("/api/cross-match")
