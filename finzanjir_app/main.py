@@ -24,6 +24,8 @@ from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
+from .performance import performance_profile, run_synthetic_benchmark
+from .impact import metric_definitions, evaluate_synthetic_impact
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 
 app = FastAPI(
@@ -941,3 +943,38 @@ def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id)) -> dict[st
     if not re.fullmatch(r"[a-z0-9._-]{3,80}",topic_key):
         raise HTTPException(422,"topic_key format is invalid.")
     return answer_from_knowledge(tenant,topic_key)
+
+
+# L15 — bounded performance/capacity measurements; no production SLO claims.
+@app.get("/api/performance/profile")
+def performance_readiness() -> dict[str, Any]:
+    return performance_profile()
+
+@app.get("/api/performance/benchmark")
+def performance_benchmark(iterations: int = Query(default=50,ge=1,le=500)) -> dict[str, Any]:
+    try: return run_synthetic_benchmark(iterations)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+# L16 — synthetic confusion-matrix and cohort measurement only.
+class SyntheticImpactSample(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sample_ref: str = Field(min_length=7,max_length=100,pattern=r"^SYN-[A-Za-z0-9._:-]+$")
+    cohort: str = Field(min_length=2,max_length=40,pattern=r"^[a-z0-9._-]+$")
+    synthetic_truth: StrictBool
+    predicted_alert: StrictBool
+
+class SyntheticImpactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    samples: list[SyntheticImpactSample] = Field(min_length=1,max_length=500)
+
+@app.get("/api/impact/metric-definitions")
+def impact_metric_definitions() -> dict[str, Any]:
+    return metric_definitions()
+
+@app.post("/api/impact/evaluate-synthetic",dependencies=[Depends(write_guard)])
+def impact_evaluate_synthetic(request: SyntheticImpactRequest) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400,"Only synthetic impact fixtures are accepted.")
+    rows=[x.model_dump(exclude={"sample_ref"}) for x in request.samples]
+    return evaluate_synthetic_impact(rows)
