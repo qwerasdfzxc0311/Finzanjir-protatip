@@ -11,12 +11,70 @@ from uuid import uuid4
 
 DB_PATH = Path(os.getenv("FINZANJIR_DB_PATH", "finzanjir-demo.sqlite3"))
 
-def connect() -> sqlite3.Connection:
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:  # SQLite remains the zero-configuration development/test backend.
+    psycopg = None
+    dict_row = None
+
+DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,) + (
+    (psycopg.IntegrityError,) if psycopg is not None else ()
+)
+
+
+def _database_url() -> str | None:
+    return os.getenv("DATABASE_URL") or os.getenv("FINZANJIR_DATABASE_URL")
+
+
+class PostgresConnection:
+    def __init__(self, url: str):
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL is configured but psycopg is not installed")
+        normalized_url = url.replace("postgres://", "postgresql://", 1)
+        self.raw = psycopg.connect(normalized_url, row_factory=dict_row, connect_timeout=10)
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()):
+        return self.raw.execute(sql.replace("?", "%s"), params)
+
+    def executescript(self, script: str) -> None:
+        import re
+        script = re.sub(
+            r"\\bINTEGER\\s+PRIMARY\\s+KEY\\s+AUTOINCREMENT\\b",
+            "BIGSERIAL PRIMARY KEY", script, flags=re.IGNORECASE,
+        )
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        try:
+            if exc_type is None:
+                self.raw.commit()
+            else:
+                self.raw.rollback()
+        finally:
+            self.raw.close()
+
+
+def connect():
+    url = _database_url()
+    if url:
+        if not url.startswith(("postgres://", "postgresql://")):
+            raise RuntimeError("DATABASE_URL must use PostgreSQL")
+        return PostgresConnection(url)
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     return db
+
+
+def storage_backend() -> str:
+    return "postgresql" if _database_url() else "sqlite"
 
 def init_db() -> None:
     with connect() as db:
@@ -221,7 +279,7 @@ def add_case_evidence(tenant_id: str, case_id: str, evidence: dict[str, Any], ac
                  evidence["observed_at"], evidence["reliability"], evidence["description"],
                  evidence["limitations"], now),
             )
-        except sqlite3.IntegrityError as exc:
+        except DB_INTEGRITY_ERRORS as exc:
             raise ValueError("evidence_ref already exists for this case") from exc
         payload = {"evidence_id": evidence_id, **evidence,
                    "source_authentication": "not_verified", "data_mode": "synthetic"}
