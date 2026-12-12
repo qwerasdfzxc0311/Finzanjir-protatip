@@ -20,6 +20,7 @@ from .store import storage_backend, init_db, create_case, list_cases, review_cas
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
+from .signal_detector import detect_synthetic_signals
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -369,6 +370,23 @@ def review_appeal(
             "bank records, a transaction or a legal finding."
         ),
     }
+
+
+class SyntheticSignalDetectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    event: dict[str, Any]
+    history: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/api/signals/detect-synthetic")
+def detect_signals_synthetic(request: SyntheticSignalDetectionRequest) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic signal detection is supported.")
+    try:
+        return detect_synthetic_signals(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class ShadowSignalScenarioRequest(BaseModel):
