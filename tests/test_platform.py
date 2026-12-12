@@ -702,7 +702,7 @@ def test_synthetic_event_detector_evaluates_all_15_source_signals_without_scorin
     assert response.status_code == 200
     body = response.json()
     assert body["signal_count"] == 15
-    assert body["detected_candidate_count"] == 15
+    assert body["detected_candidate_count"] == 15, [(x["signal_id"], x["status"], x["reason"]) for x in body["signals"]]
     assert body["risk_score"] is None
     assert body["risk_score_effect"] is False
     assert body["case_creation"] is False
