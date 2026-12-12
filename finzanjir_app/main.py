@@ -23,6 +23,7 @@ from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
 from .signal_detector import detect_synthetic_signals
+from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 
 app = FastAPI(
@@ -39,6 +40,7 @@ def startup() -> None:
     init_db()
     init_validation_store()
     init_governance_store()
+    init_knowledge_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -877,3 +879,65 @@ def security_incident_update(incident_id: str,request: SecurityIncidentUpdate,te
     except ValueError as exc: raise HTTPException(409,str(exc)) from exc
     if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
     return result
+
+
+# L12 — Knowledge Governance & AI Reliability.
+class KnowledgeEntryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    topic_key: str = Field(min_length=3,max_length=80,pattern=r"^[a-z0-9._-]+$")
+    question: str = Field(min_length=10,max_length=500)
+    answer: str = Field(min_length=10,max_length=2000)
+    source_ref: str = Field(min_length=8,max_length=100,pattern=r"^SYN-SOURCE-[A-Za-z0-9._:-]+$")
+    source_title: str = Field(min_length=3,max_length=300)
+    source_locator: str = Field(min_length=3,max_length=300)
+    evidence_summary: str = Field(min_length=10,max_length=1200)
+    uncertainty: str = Field(min_length=5,max_length=800)
+    conflicts: list[str] = Field(default_factory=list,max_length=10)
+    version: str = Field(min_length=1,max_length=40)
+    supersedes_entry_id: str | None = Field(default=None,min_length=8,max_length=80,pattern=r"^KNW-[A-F0-9]+$")
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("question","answer","source_title","source_locator","evidence_summary","uncertainty","conflicts")
+    @classmethod
+    def knowledge_text_is_minimised(cls,value: Any) -> Any:
+        if isinstance(value,list):
+            for item in value: _validate_synthetic_metadata_text(item)
+            return value
+        return _validate_synthetic_metadata_text(value)
+
+class KnowledgeReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["APPROVE_FOR_DEMO","REJECT","MORE_EVIDENCE_REQUIRED"]
+    reviewer_role: str = Field(min_length=3,max_length=100)
+    review_note: str = Field(min_length=10,max_length=1000)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("review_note")
+    @classmethod
+    def knowledge_review_note_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
+
+@app.get("/api/knowledge/entries")
+def knowledge_entry_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"entries":list_knowledge_entries(tenant),"source_authentication":"not_verified",
+            "authoritative":False,"data_mode":"synthetic"}
+
+@app.post("/api/knowledge/entries",dependencies=[Depends(write_guard)])
+def knowledge_entry_create(request: KnowledgeEntryRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic knowledge metadata is accepted.")
+    try: return create_knowledge_entry(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+
+@app.post("/api/knowledge/entries/{entry_id}/review",dependencies=[Depends(write_guard)])
+def knowledge_entry_review(entry_id: str,request: KnowledgeReviewRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    try:
+        result=review_knowledge_entry(tenant,entry_id,decision=request.decision,
+          reviewer_role=request.reviewer_role,review_note=request.review_note,actor=request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Knowledge entry not found in this tenant.")
+    return result
+
+@app.get("/api/knowledge/answer/{topic_key}")
+def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if not re.fullmatch(r"[a-z0-9._-]{3,80}",topic_key):
+        raise HTTPException(422,"topic_key format is invalid.")
+    return answer_from_knowledge(tenant,topic_key)
