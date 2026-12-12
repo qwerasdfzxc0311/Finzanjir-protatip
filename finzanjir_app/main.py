@@ -62,7 +62,7 @@ def write_guard(tenant: str = Depends(tenant_id)) -> None:
 
 class IndicatorEvidenceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    evidence_ref: str = Field(min_length=5, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
     source_type: Literal[
         "synthetic_transaction", "synthetic_device", "synthetic_session",
         "synthetic_recipient", "synthetic_authentication"
@@ -85,7 +85,7 @@ class IndicatorEvidenceRequest(BaseModel):
 
 class DemoRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    transaction_ref: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")
+    transaction_ref: str = Field(min_length=8, max_length=80, pattern=r"^(DEMO|TEST|SYN)-[A-Za-z0-9._:-]+$")
     synthetic: StrictBool
     features: dict[str, StrictBool] = Field(max_length=6)
     indicator_evidence: dict[str, IndicatorEvidenceRequest] = Field(default_factory=dict, max_length=6)
@@ -242,7 +242,7 @@ class GraphEdgeRequest(BaseModel):
         "device_reference", "ip_network_reference", "transaction_reference",
         "recipient_reference", "session_reference"
     ]
-    source_entity_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    source_entity_ref: str = Field(min_length=7, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
     relationship_type: Literal[
         "uses", "transfers_to", "shares_device_with", "associated_with",
         "observed_in_session", "authenticated_by"
@@ -252,7 +252,7 @@ class GraphEdgeRequest(BaseModel):
         "device_reference", "ip_network_reference", "transaction_reference",
         "recipient_reference", "session_reference"
     ]
-    target_entity_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    target_entity_ref: str = Field(min_length=7, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
     evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
     observed_at: str = Field(min_length=20, max_length=40)
     declared_confidence: int | None = Field(default=None, strict=True, ge=0, le=100)
