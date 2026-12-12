@@ -1186,3 +1186,121 @@ def test_privacy_disposition_requires_matching_policy_category_and_separate_revi
             "actor":"demo-privacy-reviewer",
         })
     assert independent_review.status_code == 200
+
+
+def test_knowledge_entry_requires_review_and_returns_source_backed_demo_answer(client):
+    unknown=client.get("/api/knowledge/answer/card-fraud-signals",headers=HEADERS)
+    assert unknown.status_code == 200
+    assert unknown.json()["status"] == "INSUFFICIENT_EVIDENCE"
+    assert unknown.json()["answer"] is None
+
+    created=client.post("/api/knowledge/entries",headers=HEADERS,json={
+        "synthetic":True,"topic_key":"card-fraud-signals",
+        "question":"Which synthetic signal families are considered in this example?",
+        "answer":"The example separates transaction, device, recipient and authentication context.",
+        "source_ref":"SYN-SOURCE-KNOWLEDGE-001",
+        "source_title":"Synthetic FINZANJIR knowledge fixture",
+        "source_locator":"Fixture section K-01",
+        "evidence_summary":"This test fixture documents a synthetic explanatory grouping only.",
+        "uncertainty":"This grouping is not an approved bank rule or validated fraud model.",
+        "conflicts":[],"version":"1.0.0","supersedes_entry_id":None,
+        "actor":"demo-knowledge-author",
+    })
+    assert created.status_code == 200, created.text
+    entry_id=created.json()["entry_id"]
+    assert created.json()["status"] == "REVIEW_REQUIRED"
+    assert created.json()["source_authentication"] == "not_verified"
+
+    self_review=client.post(f"/api/knowledge/entries/{entry_id}/review",headers=HEADERS,json={
+        "decision":"APPROVE_FOR_DEMO","reviewer_role":"demo-knowledge-reviewer",
+        "review_note":"Review source locator and uncertainty before demo approval.",
+        "actor":"demo-knowledge-author",
+    })
+    assert self_review.status_code == 409
+
+    approved=client.post(f"/api/knowledge/entries/{entry_id}/review",headers=HEADERS,json={
+        "decision":"APPROVE_FOR_DEMO","reviewer_role":"demo-knowledge-reviewer",
+        "review_note":"Approved for synthetic demo display only; source remains unauthenticated.",
+        "actor":"demo-knowledge-reviewer",
+    })
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "APPROVED_FOR_DEMO"
+    answer=client.get("/api/knowledge/answer/card-fraud-signals",headers=HEADERS).json()
+    assert answer["status"] == "ANSWER_AVAILABLE_FOR_DEMO"
+    assert answer["source"]["source_ref"] == "SYN-SOURCE-KNOWLEDGE-001"
+    assert answer["source"]["authentication"] == "not_verified"
+    assert answer["risk_engine_effect"] is False
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_knowledge_conflicts_cannot_be_approved_and_new_version_supersedes_old(client):
+    payload={
+        "synthetic":True,"topic_key":"risk-score-meaning",
+        "question":"What does the synthetic score mean?",
+        "answer":"It is a prototype prioritisation score, not fraud probability.",
+        "source_ref":"SYN-SOURCE-KNOWLEDGE-002",
+        "source_title":"Synthetic risk score explanation fixture",
+        "source_locator":"Fixture section K-02",
+        "evidence_summary":"Synthetic fixture for testing governed knowledge versioning.",
+        "uncertainty":"No calibration or probability interpretation is claimed.",
+        "conflicts":["A conflicting synthetic claim requires reconciliation."],
+        "version":"1.0.0","supersedes_entry_id":None,"actor":"demo-author",
+    }
+    conflict=client.post("/api/knowledge/entries",headers=HEADERS,json=payload)
+    assert conflict.status_code == 200
+    conflict_review=client.post(f"/api/knowledge/entries/{conflict.json()['entry_id']}/review",
+        headers=HEADERS,json={
+            "decision":"APPROVE_FOR_DEMO","reviewer_role":"demo-reviewer",
+            "review_note":"Conflict remains unresolved and cannot be approved.",
+            "actor":"demo-reviewer",
+        })
+    assert conflict_review.status_code == 409
+
+    payload["conflicts"]=[]
+    payload["version"]="1.0.1"
+    payload["supersedes_entry_id"]=None
+    first=client.post("/api/knowledge/entries",headers=HEADERS,json=payload)
+    assert first.status_code == 200
+    first_id=first.json()["entry_id"]
+    approved=client.post(f"/api/knowledge/entries/{first_id}/review",headers=HEADERS,json={
+        "decision":"APPROVE_FOR_DEMO","reviewer_role":"demo-reviewer",
+        "review_note":"Reviewed for synthetic demo answer only.",
+        "actor":"demo-reviewer",
+    })
+    assert approved.status_code == 200
+
+    payload["version"]="1.1.0"
+    payload["answer"]="It is a prototype triage score and must never be read as fraud probability."
+    payload["supersedes_entry_id"]=first_id
+    second=client.post("/api/knowledge/entries",headers=HEADERS,json=payload)
+    assert second.status_code == 200
+    second_id=second.json()["entry_id"]
+    second_approved=client.post(f"/api/knowledge/entries/{second_id}/review",headers=HEADERS,json={
+        "decision":"APPROVE_FOR_DEMO","reviewer_role":"demo-reviewer-2",
+        "review_note":"New version reviewed; previous demo entry will be superseded.",
+        "actor":"demo-reviewer-2",
+    })
+    assert second_approved.status_code == 200
+    statuses={x["entry_id"]:x["status"] for x in client.get("/api/knowledge/entries",headers=HEADERS).json()["entries"]}
+    assert statuses[first_id] == "SUPERSEDED"
+    assert statuses[second_id] == "APPROVED_FOR_DEMO"
+    assert client.get("/api/knowledge/answer/risk-score-meaning",headers=HEADERS).json()["answer"] == payload["answer"]
+
+
+def test_knowledge_api_rejects_non_synthetic_and_personal_data(client):
+    non_synthetic=client.post("/api/knowledge/entries",headers=HEADERS,json={
+        "synthetic":False,"topic_key":"test-topic","question":"A valid question for the test.",
+        "answer":"A valid answer for the test.","source_ref":"SYN-SOURCE-KNOWLEDGE-003",
+        "source_title":"Test fixture","source_locator":"K-03",
+        "evidence_summary":"A synthetic fixture evidence summary.","uncertainty":"Not validated.",
+        "conflicts":[],"version":"1","supersedes_entry_id":None,"actor":"demo-author",
+    })
+    assert non_synthetic.status_code == 400
+    pii=client.post("/api/knowledge/entries",headers=HEADERS,json={
+        "synthetic":True,"topic_key":"test-topic","question":"Contact person@example.com for details.",
+        "answer":"A valid answer for the test.","source_ref":"SYN-SOURCE-KNOWLEDGE-004",
+        "source_title":"Test fixture","source_locator":"K-04",
+        "evidence_summary":"A synthetic fixture evidence summary.","uncertainty":"Not validated.",
+        "conflicts":[],"version":"2","supersedes_entry_id":None,"actor":"demo-author",
+    })
+    assert pii.status_code == 422
