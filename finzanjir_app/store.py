@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import hashlib
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -124,6 +125,15 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_case_appeals_case
         ON case_appeals(tenant_id, case_id, created_at);
+        CREATE TABLE IF NOT EXISTS signal_events (
+          event_ref TEXT NOT NULL, tenant_id TEXT NOT NULL,
+          payload_hash TEXT NOT NULL, payload_json TEXT NOT NULL,
+          detection_json TEXT NOT NULL, detector_version TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(tenant_id, event_ref)
+        );
+        CREATE INDEX IF NOT EXISTS idx_signal_events_tenant_created
+        ON signal_events(tenant_id, created_at);
         CREATE TABLE IF NOT EXISTS case_outcomes (
           outcome_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
           outcome_type TEXT NOT NULL, source_type TEXT NOT NULL, source_ref TEXT NOT NULL,
@@ -621,3 +631,91 @@ def list_case_outcomes(tenant_id: str, case_id: str) -> list[dict[str, Any]] | N
             (tenant_id, case_id),
         ).fetchall()
         return [_outcome_dict(row) for row in rows]
+
+
+def record_signal_event(
+    tenant_id: str, payload: dict[str, Any], detection: dict[str, Any]
+) -> dict[str, Any]:
+    event_ref = payload["event"]["transaction_ref"]
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    payload_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    created_at = datetime.now(timezone.utc).isoformat()
+    detector_version = "sig-shadow-v1.0.0"
+    with connect() as db:
+        existing = db.execute(
+            "SELECT * FROM signal_events WHERE tenant_id=? AND event_ref=?",
+            (tenant_id, event_ref),
+        ).fetchone()
+        if existing:
+            if existing["payload_hash"] != payload_hash:
+                raise ValueError("event reference already exists with a different payload")
+            return {
+                "event_ref": event_ref,
+                "detection": json.loads(existing["detection_json"]),
+                "detector_version": existing["detector_version"],
+                "created_at": existing["created_at"],
+                "replayed": True,
+                "data_mode": "synthetic",
+            }
+        db.execute(
+            """INSERT INTO signal_events (
+            event_ref,tenant_id,payload_hash,payload_json,detection_json,
+            detector_version,created_at
+            ) VALUES (?,?,?,?,?,?,?)""",
+            (
+                event_ref, tenant_id, payload_hash, canonical,
+                json.dumps(detection, ensure_ascii=False, sort_keys=True),
+                detector_version, created_at,
+            ),
+        )
+        append_audit(
+            db, tenant_id=tenant_id, event_type="SyntheticSignalEventReceived",
+            actor="demo-signal-ingestion", payload={
+                "event_ref": event_ref, "payload_hash": payload_hash,
+                "detector_version": detector_version,
+                "detected_candidate_count": detection["detected_candidate_count"],
+                "risk_score_effect": False, "case_creation": False,
+            },
+        )
+        return {
+            "event_ref": event_ref,
+            "detection": detection,
+            "detector_version": detector_version,
+            "created_at": created_at,
+            "replayed": False,
+            "data_mode": "synthetic",
+        }
+
+
+def get_signal_event(tenant_id: str, event_ref: str) -> dict[str, Any] | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM signal_events WHERE tenant_id=? AND event_ref=?",
+            (tenant_id, event_ref),
+        ).fetchone()
+    if not row:
+        return None
+    return {
+        "event_ref": row["event_ref"],
+        "payload": json.loads(row["payload_json"]),
+        "detection": json.loads(row["detection_json"]),
+        "detector_version": row["detector_version"],
+        "created_at": row["created_at"],
+        "data_mode": "synthetic",
+    }
+
+
+def list_signal_events(tenant_id: str) -> list[dict[str, Any]]:
+    with connect() as db:
+        rows = db.execute(
+            """SELECT event_ref,detector_version,created_at,detection_json
+               FROM signal_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 200""",
+            (tenant_id,),
+        ).fetchall()
+    return [{
+        "event_ref": row["event_ref"],
+        "detector_version": row["detector_version"],
+        "created_at": row["created_at"],
+        "detected_candidate_count": json.loads(row["detection_json"])["detected_candidate_count"],
+        "data_mode": "synthetic",
+    } for row in rows]
