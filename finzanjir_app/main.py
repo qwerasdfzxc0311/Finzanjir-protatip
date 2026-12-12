@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence
+from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph
 from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
@@ -232,6 +232,68 @@ def research_hypotheses() -> dict[str, Any]:
         ],
         "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
     }
+
+
+class GraphEdgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    source_entity_type: Literal[
+        "person_reference", "card_reference", "account_reference", "phone_reference",
+        "device_reference", "ip_network_reference", "transaction_reference",
+        "recipient_reference", "session_reference"
+    ]
+    source_entity_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    relationship_type: Literal[
+        "uses", "transfers_to", "shares_device_with", "associated_with",
+        "observed_in_session", "authenticated_by"
+    ]
+    target_entity_type: Literal[
+        "person_reference", "card_reference", "account_reference", "phone_reference",
+        "device_reference", "ip_network_reference", "transaction_reference",
+        "recipient_reference", "session_reference"
+    ]
+    target_entity_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    observed_at: str = Field(min_length=20, max_length=40)
+    declared_confidence: int | None = Field(default=None, strict=True, ge=0, le=100)
+    limitations: str = Field(min_length=5, max_length=500)
+
+    @field_validator("observed_at")
+    @classmethod
+    def require_timezone_aware_timestamp(cls, value: str) -> str:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("observed_at must be a valid ISO-8601 timestamp") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("observed_at must include a timezone")
+        return value
+
+
+@app.post("/api/cases/{case_id}/graph/edges", dependencies=[Depends(write_guard)])
+def create_graph_edge(
+    case_id: str, request: GraphEdgeRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic graph edges are accepted.")
+    try:
+        result = add_case_graph_edge(
+            tenant, case_id, request.model_dump(exclude={"synthetic"}),
+            actor="demo-graph-reviewer",
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return result
+
+
+@app.get("/api/cases/{case_id}/graph")
+def get_case_graph(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = list_case_graph(tenant, case_id)
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return result
 
 
 class ResearchValidationRequest(BaseModel):
