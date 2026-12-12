@@ -20,6 +20,7 @@ from .store import storage_backend, init_db, create_case, list_cases, review_cas
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
+from .layer_governance import get_layer_architecture, get_layer
 from .signal_detector import detect_synthetic_signals
 
 app = FastAPI(
@@ -468,6 +469,20 @@ def shadow_evaluate_signals(request: ShadowSignalScenarioRequest) -> dict[str, A
         return match_illustrative_rules(request.signal_ids)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/layers")
+def layer_architecture() -> dict[str, Any]:
+    """Return the governed 16-layer architecture and its explicit implementation limits."""
+    return get_layer_architecture()
+
+
+@app.get("/api/layers/{layer_id}")
+def layer_detail(layer_id: str) -> dict[str, Any]:
+    result = get_layer(layer_id.upper())
+    if result is None:
+        raise HTTPException(404, "Layer ID not found.")
+    return result
 
 
 @app.get("/api/requirements")
