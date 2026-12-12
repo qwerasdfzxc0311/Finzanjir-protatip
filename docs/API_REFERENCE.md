@@ -13,6 +13,8 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 - `POST /api/signals/detect-synthetic` — run deterministic candidate detectors for the 15 source SIG signals over an explicitly synthetic event/history payload. It returns detected/not-detected/not-evaluated states only; no score, Case or bank action.
 - `POST /api/signal-events` — persist a synthetic event and detector result with tenant-scoped idempotency; identical replay returns the original result, changed payload under the same event reference returns HTTP 409.
 - `GET /api/signal-events` and `GET /api/signal-events/{event_ref}` — list/retrieve stored synthetic signal events.
+- `POST /api/cases/{case_id}/signal-events/{event_ref}` — explicitly link an existing synthetic signal event to an existing Case with a reviewer reason; it never creates a Case or changes score.
+- `GET /api/cases/{case_id}/signal-events` — list signal events explicitly linked to the Case.
 - `GET /api/rules` — active transparent prototype feature IDs, weights and calibration status; these generic features are not the formal SIG registry.
 
 - `GET /api/research/validations` — list synthetic validation records for the current tenant.
