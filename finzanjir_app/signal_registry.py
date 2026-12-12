@@ -53,16 +53,16 @@ ADVANCED_SIGNALS: list[dict[str, Any]] = [
 ]
 
 ILLUSTRATIVE_RULES: list[dict[str, Any]] = [
-    {"rule_id":"EXAMPLE-01","signal_ids":["SIG-006","SIG-001","SIG-004"],"example_score":85,"example_band":"HIGH","status":"source_scenario_not_calibrated"},
-    {"rule_id":"EXAMPLE-02","signal_ids":["SIG-002"],"example_score":30,"example_band":"LOW","status":"source_scenario_not_calibrated"},
-    {"rule_id":"EXAMPLE-03","signal_ids":["SIG-003","SIG-008"],"example_score":90,"example_band":"CRITICAL","status":"source_scenario_not_calibrated"},
+    {"rule_id":"EXAMPLE-01","signal_ids":["SIG-006","SIG-001","SIG-004"],"example_score":85,"source_band_label":"HIGH","project_band_by_81_100_threshold":"VERY_HIGH","band_reconciliation_status":"conflict_with_project_thresholds","status":"source_scenario_not_calibrated"},
+    {"rule_id":"EXAMPLE-02","signal_ids":["SIG-002"],"example_score":30,"source_band_label":"LOW","project_band_by_0_30_threshold":"LOW","band_reconciliation_status":"aligned","status":"source_scenario_not_calibrated"},
+    {"rule_id":"EXAMPLE-03","signal_ids":["SIG-003","SIG-008"],"example_score":90,"source_band_label":"CRITICAL","project_band_by_81_100_threshold":"VERY_HIGH","band_reconciliation_status":"conflict_with_project_thresholds","status":"source_scenario_not_calibrated"},
 ]
 
 
 def get_registry() -> dict[str, Any]:
     return {
         "registry_version": "source-register-v1.0",
-        "base_signals": BASE_SIGNALS,
+        "base_signals": [{**item, "status": "source_registry_not_activated", "weight": None} for item in BASE_SIGNALS],
         "base_signal_count": len(BASE_SIGNALS),
         "small_signal_examples": SMALL_SIGNAL_EXAMPLES,
         "small_signal_example_count": len(SMALL_SIGNAL_EXAMPLES),
