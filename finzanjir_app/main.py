@@ -21,6 +21,7 @@ from .research_validation import init_validation_store, create_validation, list_
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
+from .traceability import get_traceability
 from .signal_detector import detect_synthetic_signals
 
 app = FastAPI(
@@ -469,6 +470,12 @@ def shadow_evaluate_signals(request: ShadowSignalScenarioRequest) -> dict[str, A
         return match_illustrative_rules(request.signal_ids)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/traceability")
+def requirement_traceability() -> dict[str, Any]:
+    """Map source requirements to exact repository test names and explicit gaps."""
+    return get_traceability()
 
 
 @app.get("/api/layers")
