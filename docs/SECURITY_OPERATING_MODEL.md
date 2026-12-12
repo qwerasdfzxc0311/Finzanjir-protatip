@@ -5,7 +5,8 @@
 - Runtime: Python/FastAPI.
 - Storage: local SQLite file. On an ephemeral free instance, persistence across restarts/redeploys is not guaranteed.
 - Demo authentication: the API pins all requests to the single synthetic tenant `demo-bank`; caller-supplied `X-Tenant-ID` is ignored.
-- Production authentication: set `FINZANJIR_AUTH_MODE=production` and configure `FINZANJIR_TENANT_KEYS` as a JSON object mapping opaque API keys to tenant IDs. Never commit this value. All API routes resolve the tenant from the key. Use a secret manager/environment variable, rotate keys, and do not share demo keys.
+- Production read authentication: set `FINZANJIR_AUTH_MODE=production` and configure `FINZANJIR_TENANT_KEYS` as a JSON object mapping opaque API keys to tenant IDs. Never commit this value. Read routes resolve the tenant from the key. Use a secret manager/environment variable, rotate keys, and do not share demo keys.
+- Production writes are deliberately disabled with HTTP 503 until role-based authorisation, source verification, approved data contracts and bank data governance exist. A valid API key alone is not a reviewer/admin role.
 - The demo does not accept real customer or card data. No bank connectivity, transaction authorisation, freezing, blocking, reversal, or recovery action is implemented.
 
 ## Evidence and audit semantics
