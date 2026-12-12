@@ -573,12 +573,12 @@ def get_case_graph(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, 
 
 def _validate_synthetic_metadata_text(value: str) -> str:
     # Free-text metadata must not become a side channel for customer records.
-    if re.search(r"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", value):
+    if re.search(r"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", value):
         raise ValueError("Personal email addresses are not accepted in synthetic metadata.")
-    digits = re.sub(r"\\D", "", value)
+    digits = re.sub(r"\D", "", value)
     if len(digits) >= 10:
         raise ValueError("Long numeric identifiers or phone/card/account numbers are not accepted.")
-    if re.search(r"(?i)\\b(?:card_number|pan|cvv|cvc|otp_value|pin_code|password_value|account_number|phone_number|passport_number|national_id)\\b", value):
+    if re.search(r"(?i)\b(?:card_number|pan|cvv|cvc|otp_value|pin_code|password_value|account_number|phone_number|passport_number|national_id)\b", value):
         raise ValueError("Sensitive identifier field names are not accepted; use synthetic references only.")
     return value
 
