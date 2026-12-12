@@ -63,12 +63,22 @@ def health() -> dict[str, str]:
 @app.get("/api/readiness")
 def readiness() -> dict[str, Any]:
     layers = [
-        "Evidence & Data Provenance", "Data Quality & Reliability", "Risk & Uncertainty",
-        "Human Oversight & Correction", "Rule & Model Governance", "Data Disclosure & Sharing Control",
-        "Automation Safety & Control", "Transaction Chain & Case Correlation",
-        "Citizen Transparency & Appeal", "Privacy & Data Lifecycle", "Security Incident Response",
-        "Knowledge Governance & AI Reliability", "Testing & Independent Evaluation",
-        "Bank Integration Readiness", "Performance & Capacity Management", "Impact & Harm Reduction",
+        ("L01", "Evidence & Data Provenance", "partial"),
+        ("L02", "Data Quality & Reliability", "planned"),
+        ("L03", "Risk & Uncertainty", "synthetic_prototype"),
+        ("L04", "Human Oversight & Correction", "partial"),
+        ("L05", "Rule & Model Governance", "partial"),
+        ("L06", "Data Disclosure & Sharing Control", "boundary_enforced_no_external_sharing"),
+        ("L07", "Automation Safety & Control", "boundary_enforced_no_bank_actions"),
+        ("L08", "Transaction Chain & Case Correlation", "partial"),
+        ("L09", "Citizen Transparency & Appeal", "planned"),
+        ("L10", "Privacy & Data Lifecycle", "planned"),
+        ("L11", "Security Incident Response", "planned"),
+        ("L12", "Knowledge Governance & AI Reliability", "planned"),
+        ("L13", "Testing & Independent Evaluation", "ci_tests_only_independent_evaluation_pending"),
+        ("L14", "Bank Integration Readiness", "disabled_pending_bank_authorisation"),
+        ("L15", "Performance & Capacity Management", "planned"),
+        ("L16", "Impact & Harm Reduction", "planned"),
     ]
     return {
         "product": "FINZANJIR",
@@ -77,8 +87,8 @@ def readiness() -> dict[str, Any]:
         "cross_bank_exchange": "disabled",
         "transaction_blocking": "not_supported",
         "real_customer_data": "not_accepted",
-        "layers": [{"id": f"L{i:02d}", "name": name, "status": "prototype_scope" if i <= 7 else "planned_or_partial"}
-                   for i, name in enumerate(layers, start=1)],
+        "layers": [{"id": layer_id, "name": name, "status": status}
+                   for layer_id, name, status in layers],
         "production_gate": "bank agreement, legal review, security audit, independent evaluation and operational acceptance required",
     }
 
