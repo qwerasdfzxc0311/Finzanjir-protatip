@@ -206,7 +206,7 @@ def test_case_evidence_requires_timezone_aware_iso_timestamp(client):
     created = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-EVIDENCE-TIME-01",
         "synthetic": True,
-        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True},
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
     }).json()["case"]
     assert created is not None
     response = client.post(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS, json={
