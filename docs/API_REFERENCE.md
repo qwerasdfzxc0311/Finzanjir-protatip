@@ -21,10 +21,10 @@ Research validation decisions never activate Risk Engine rules. Even `ACCEPTED_P
 ## Synthetic write/test endpoints
 - `POST /api/demo/run` — run a synthetic risk scenario; may open a Case.
 - `POST /api/cases/{case_id}/review` — record a human review outcome; no bank action is executed.
-- `POST /api/cases/{case_id}/evidence` — attach a synthetic evidence reference with source type, observation time, declared reliability, description and limitations.
+- `POST /api/cases/{case_id}/evidence` — attach a synthetic evidence reference with source type, timezone-aware ISO observation time, declared reliability, description and limitations.
 - `POST /api/data-quality/assess` — detect duplicate references, missing required fields, stale observations and conflicting values in synthetic records.
 
-All write payloads reject unknown fields. The demo tenant is fixed server-side to `demo-bank`; the caller cannot switch tenants using `X-Tenant-ID`. Production mode is opt-in and requires `FINZANJIR_AUTH_MODE=production` plus server-side `FINZANJIR_TENANT_KEYS` mapping API keys to tenant IDs.
+All write payloads reject unknown fields. The demo tenant is fixed server-side to `demo-bank`; the caller cannot switch tenants using `X-Tenant-ID`. Production read mode is opt-in and requires `FINZANJIR_AUTH_MODE=production` plus server-side `FINZANJIR_TENANT_KEYS` mapping API keys to tenant IDs. All write endpoints return HTTP 503 outside demo mode until RBAC, source verification and bank data governance are implemented.
 
 ## Data quality request example
 ```json
