@@ -25,6 +25,18 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[test]"
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("static/index.html").read_text()
+          match = re.search(r"<script>(.*?)</script>", html, flags=re.S)
+          if not match:
+              raise SystemExit("dashboard script block not found")
+          Path("/tmp/finzanjir-dashboard.js").write_text(match.group(1))
+          PY
+          node --check /tmp/finzanjir-dashboard.js
       - name: Test SQLite backend
         run: pytest -q
       - name: Test PostgreSQL backend
