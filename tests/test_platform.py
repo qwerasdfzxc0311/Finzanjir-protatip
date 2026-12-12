@@ -218,3 +218,52 @@ def test_case_evidence_requires_timezone_aware_iso_timestamp(client):
         "limitations": "No source authentication is performed",
     })
     assert response.status_code == 422
+
+
+def test_indicator_provenance_is_explained_but_unverified_reliability_does_not_change_score(client):
+    response = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-PROVENANCE-01",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+        "indicator_evidence": {
+            "new_device": {
+                "evidence_ref": "SYN-DEVICE-REF-01",
+                "source_type": "synthetic_device",
+                "observed_at": "2026-12-12T10:00:00Z",
+                "declared_reliability": 20,
+                "limitations": "Synthetic record; no independent source verification",
+            }
+        },
+    })
+    assert response.status_code == 200
+    risk = response.json()["risk"]
+    assert risk["score"] == 76
+    assert risk["evidence_reference_count"] == 1
+    device = next(x for x in risk["indicators"] if x["indicator_id"] == "new_device")
+    assert device["evidence_ref"] == "SYN-DEVICE-REF-01"
+    assert device["declared_reliability"] == 20
+    assert device["source_authentication"] == "not_verified"
+    assert device["evidence_status"] == "synthetic_reference_attached"
+
+
+def test_indicator_provenance_rejects_naive_time_and_inactive_feature_refs(client):
+    base = {
+        "transaction_ref": "TEST-PROVENANCE-02",
+        "synthetic": True,
+        "features": {"new_device": True},
+        "indicator_evidence": {
+            "new_device": {
+                "evidence_ref": "SYN-DEVICE-REF-02",
+                "source_type": "synthetic_device",
+                "observed_at": "2026-12-12T10:00:00",
+                "limitations": "Synthetic record only; source not verified",
+            }
+        },
+    }
+    assert client.post("/api/demo/run", headers=HEADERS, json=base).status_code == 422
+    base["indicator_evidence"]["new_device"]["observed_at"] = "2026-12-12T10:00:00Z"
+    base["features"]["new_device"] = False
+    assert client.post("/api/demo/run", headers=HEADERS, json=base).status_code == 422
