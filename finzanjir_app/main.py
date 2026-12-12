@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import re
+import json
+import hmac
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .risk import evaluate
-from .store import init_db, create_case, list_cases, review_case, verify_audit
+from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -23,15 +25,29 @@ app = FastAPI(
 def startup() -> None:
     init_db()
 
-def tenant_id(x_tenant_id: str = Header(default="demo-bank", alias="X-Tenant-ID")) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", x_tenant_id):
-        raise HTTPException(400, "X-Tenant-ID must be an opaque identifier.")
-    return x_tenant_id
+def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
+    mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
+    if mode == "demo":
+        # Public demo is deliberately pinned to one synthetic tenant. A caller
+        # cannot select another tenant by changing an HTTP header.
+        return "demo-bank"
+    if mode != "production":
+        raise HTTPException(503, "Unsupported authentication mode.")
+    try:
+        key_map = json.loads(os.getenv("FINZANJIR_TENANT_KEYS", "{}"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(503, "Tenant key configuration is invalid.") from exc
+    if not isinstance(key_map, dict) or not x_api_key:
+        raise HTTPException(401, "A valid bank API key is required.")
+    tenant = next((v for k, v in key_map.items()
+                   if isinstance(k, str) and isinstance(v, str) and hmac.compare_digest(k, x_api_key)), None)
+    if not tenant or not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", tenant):
+        raise HTTPException(401, "A valid bank API key is required.")
+    return tenant
 
-def write_guard(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
-    expected = os.getenv("FINZANJIR_API_KEY")
-    if expected and x_api_key != expected:
-        raise HTTPException(401, "Valid X-API-Key is required.")
+def write_guard(tenant: str = Depends(tenant_id)) -> None:
+    # tenant_id enforces the production key check; demo mode is synthetic-only.
+    return None
 
 class DemoRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -58,7 +74,7 @@ def dashboard() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "FINZANJIR", "data_mode": "synthetic"}
+    return {"status": "ok", "service": "FINZANJIR", "data_mode": "synthetic", "auth_mode": os.getenv("FINZANJIR_AUTH_MODE", "demo"), "tenant_isolation": "server_pinned_demo_or_api_key"}
 
 @app.get("/api/readiness")
 def readiness() -> dict[str, Any]:
@@ -127,6 +143,45 @@ def run_demo(request: DemoRunRequest, tenant: str = Depends(tenant_id)) -> dict[
         "transaction_ref": request.transaction_ref, "risk": payload, "case": case,
         "authority_boundary": "No blocking, freezing, reversal or legal decision is performed by FINZANJIR.",
     }
+
+@app.get("/api/rules")
+def rules() -> dict[str, Any]:
+    from .risk import INDICATORS, RULE_VERSION
+    return {"rule_version": RULE_VERSION, "calibration": "not_calibrated",
+            "decision_authority": "human_and_bank_only",
+            "indicators": [{"id": key, "description": val[0], "weight": val[1],
+                            "family": val[2], "status": "synthetic_prototype"}
+                           for key, val in INDICATORS.items()]}
+
+@app.get("/api/cases/{case_id}/timeline")
+def case_timeline(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    events = list_case_events(tenant, case_id)
+    if events is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return {"case_id": case_id, "events": events}
+
+class EvidenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    source_type: Literal["synthetic_transaction", "synthetic_device", "synthetic_session", "synthetic_recipient"]
+    observed_at: str = Field(min_length=10, max_length=40)
+    reliability: int = Field(ge=0, le=100)
+    description: str = Field(min_length=5, max_length=500)
+    limitations: str = Field(min_length=5, max_length=500)
+
+@app.post("/api/cases/{case_id}/evidence", dependencies=[Depends(write_guard)])
+def record_evidence(case_id: str, request: EvidenceRequest, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = add_case_evidence(tenant, case_id, request.model_dump(), actor="demo-evidence-reviewer")
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return result
+
+@app.get("/api/cases/{case_id}/evidence")
+def case_evidence(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = list_case_evidence(tenant, case_id)
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return {"case_id": case_id, "evidence": result}
 
 @app.get("/api/cases")
 def cases(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
