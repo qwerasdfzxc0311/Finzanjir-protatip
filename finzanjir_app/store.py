@@ -33,6 +33,14 @@ def init_db() -> None:
           occurred_at TEXT NOT NULL, payload_json TEXT NOT NULL, previous_hash TEXT, record_hash TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_audit_tenant_sequence ON audit_events(tenant_id, sequence);
+        CREATE TABLE IF NOT EXISTS case_evidence (
+          evidence_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
+          evidence_ref TEXT NOT NULL, source_type TEXT NOT NULL, observed_at TEXT NOT NULL,
+          reliability INTEGER NOT NULL, description TEXT NOT NULL, limitations TEXT NOT NULL,
+          created_at TEXT NOT NULL, UNIQUE(tenant_id, case_id, evidence_ref),
+          FOREIGN KEY(case_id) REFERENCES cases(case_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_evidence_case ON case_evidence(tenant_id, case_id, created_at);
         """)
 
 def _canonical(payload: dict[str, Any]) -> str:
@@ -144,3 +152,57 @@ def verify_audit(tenant_id: str) -> dict[str, Any]:
     return {"valid": not errors, "records_checked": len(rows), "errors": errors,
             "tamper_evident_hash_chain": True, "digital_signature": False,
             "source_authentication": False, "durability_certified": False}
+
+
+def list_case_events(tenant_id: str, case_id: str) -> list[dict[str, Any]] | None:
+    with connect() as db:
+        exists = db.execute("SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)).fetchone()
+        if not exists:
+            return None
+        rows = db.execute(
+            """SELECT event_id,event_type,actor,occurred_at,payload_json,previous_hash,record_hash
+               FROM audit_events WHERE tenant_id=? AND case_id=? ORDER BY sequence""",
+            (tenant_id, case_id),
+        ).fetchall()
+        return [{"event_id": r["event_id"], "event_type": r["event_type"], "actor": r["actor"],
+                 "occurred_at": r["occurred_at"], "payload": json.loads(r["payload_json"]),
+                 "previous_hash": r["previous_hash"], "record_hash": r["record_hash"]} for r in rows]
+
+def add_case_evidence(tenant_id: str, case_id: str, evidence: dict[str, Any], actor: str) -> dict[str, Any] | None:
+    now = datetime.now(timezone.utc).isoformat()
+    evidence_id = "EVD-" + uuid4().hex[:12].upper()
+    with connect() as db:
+        case = db.execute("SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)).fetchone()
+        if not case:
+            return None
+        try:
+            db.execute(
+                """INSERT INTO case_evidence
+                (evidence_id,tenant_id,case_id,evidence_ref,source_type,observed_at,reliability,description,limitations,created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (evidence_id, tenant_id, case_id, evidence["evidence_ref"], evidence["source_type"],
+                 evidence["observed_at"], evidence["reliability"], evidence["description"],
+                 evidence["limitations"], now),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("evidence_ref already exists for this case") from exc
+        payload = {"evidence_id": evidence_id, **evidence,
+                   "source_authentication": "not_verified", "data_mode": "synthetic"}
+        append_audit(db, tenant_id=tenant_id, case_id=case_id,
+                     event_type="EvidenceAdded", actor=actor, payload=payload)
+        return payload
+
+def list_case_evidence(tenant_id: str, case_id: str) -> list[dict[str, Any]] | None:
+    with connect() as db:
+        exists = db.execute("SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)).fetchone()
+        if not exists:
+            return None
+        rows = db.execute(
+            """SELECT * FROM case_evidence WHERE tenant_id=? AND case_id=? ORDER BY created_at""",
+            (tenant_id, case_id),
+        ).fetchall()
+        return [{"evidence_id": r["evidence_id"], "evidence_ref": r["evidence_ref"],
+                 "source_type": r["source_type"], "observed_at": r["observed_at"],
+                 "reliability": r["reliability"], "description": r["description"],
+                 "limitations": r["limitations"], "created_at": r["created_at"],
+                 "source_authentication": "not_verified"} for r in rows]
