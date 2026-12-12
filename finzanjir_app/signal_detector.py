@@ -72,7 +72,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     _reject_unknown_fields(event, {
         "transaction_ref", "occurred_at", "event_type", "amount",
         "account_ref", "sender_account_ref", "recipient_ref", "card_ref",
-        "device_ref", "phone_ref", "network_type", "session_started_at",
+        "device_ref", "phone_ref", "ip_ref", "geo_ref", "network_type", "session_started_at",
         "password_reset_at",
     }, "event")
     _reject_unknown_fields(history, {
@@ -121,6 +121,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
         ("account_ref", account_ref), ("sender_account_ref", sender_ref),
         ("recipient_ref", recipient_ref), ("card_ref", card_ref),
         ("device_ref", device_ref), ("phone_ref", phone_ref),
+        ("ip_ref", event.get("ip_ref")), ("geo_ref", event.get("geo_ref")),
     ):
         if value is not None and not _is_ref(value):
             raise ValueError(f"event.{name} must use a SYN- reference")
@@ -282,8 +283,10 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                                "Device is absent from the supplied complete synthetic device history." if detected else "Device exists in the supplied known-device history."))
 
     # SIG-007 — impossible travel is only accepted as a synthetic upstream flag; no speed threshold is invented.
-    if not isinstance(history.get("travel_anomaly"), bool) or history.get("travel_source") != "synthetic_test_fixture":
-        results.append(_result("SIG-007", "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED", "Requires geolocation/time data and an approved travel-speed policy; no threshold is invented here."))
+    if (not _is_ref(event.get("ip_ref")) or not _is_ref(event.get("geo_ref"))
+        or not isinstance(history.get("travel_anomaly"), bool)
+        or history.get("travel_source") != "synthetic_test_fixture"):
+        results.append(_result("SIG-007", "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED", "Requires IP, geo, time and an approved travel-speed policy; this prototype only accepts synthetic upstream flags and invents no speed threshold."))
     else:
         results.append(_result("SIG-007", "DETECTED_CANDIDATE" if history["travel_anomaly"] else "NOT_DETECTED",
                                "Synthetic upstream travel-anomaly flag; not independently calculated or authenticated."))
@@ -305,8 +308,10 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-009 — VPN/Proxy/Tor classification is a synthetic upstream reputation input.
     network_type = event.get("network_type")
-    if network_type not in {"normal", "vpn", "proxy", "tor", "unknown"} or history.get("network_reputation_source") != "synthetic_test_fixture":
-        results.append(_result("SIG-009", "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED", "Requires an approved IP/network reputation source; synthetic input is not authentication."))
+    if (not _is_ref(event.get("ip_ref"))
+        or network_type not in {"normal", "vpn", "proxy", "tor", "unknown"}
+        or history.get("network_reputation_source") != "synthetic_test_fixture"):
+        results.append(_result("SIG-009", "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED", "Requires a pseudonymous IP reference and an approved IP/network reputation source; synthetic input is not authentication."))
     else:
         detected = network_type in {"vpn", "proxy", "tor"}
         results.append(_result("SIG-009", "DETECTED_CANDIDATE" if detected else "NOT_DETECTED",
