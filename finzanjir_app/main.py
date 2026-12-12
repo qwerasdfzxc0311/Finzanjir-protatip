@@ -760,6 +760,10 @@ class RetentionPolicyRequest(BaseModel):
     trigger_event: Literal["record_created","case_closed","purpose_ended","incident_closed"]
     policy_version: str = Field(min_length=1,max_length=40)
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("purpose")
+    @classmethod
+    def retention_purpose_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
 
 class PrivacyDispositionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -770,6 +774,10 @@ class PrivacyDispositionRequest(BaseModel):
     reason: str = Field(min_length=10,max_length=1000)
     policy_ref: str | None = Field(default=None,min_length=8,max_length=80,pattern=r"^POL-[A-F0-9]+$")
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("reason")
+    @classmethod
+    def disposition_reason_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
 
 class PrivacyDispositionReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -777,6 +785,10 @@ class PrivacyDispositionReview(BaseModel):
     reviewer_role: str = Field(min_length=3,max_length=100)
     review_note: str = Field(min_length=10,max_length=1000)
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("review_note")
+    @classmethod
+    def privacy_review_note_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
 
 @app.get("/api/privacy/retention-policies")
 def privacy_retention_policy_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
@@ -818,6 +830,10 @@ class SecurityIncidentRequest(BaseModel):
     affected_service: str = Field(min_length=2,max_length=120)
     detected_at: str = Field(min_length=20,max_length=40)
     reported_by: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("summary")
+    @classmethod
+    def incident_summary_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
     @field_validator("detected_at")
     @classmethod
     def incident_time_is_timezone_aware(cls,value: str) -> str:
@@ -832,6 +848,10 @@ class SecurityIncidentUpdate(BaseModel):
     owner_role: str = Field(min_length=3,max_length=100)
     update_note: str = Field(min_length=10,max_length=1200)
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("update_note")
+    @classmethod
+    def incident_update_note_is_minimised(cls,value: str) -> str:
+        return _validate_synthetic_metadata_text(value)
 
 @app.get("/api/security/incidents")
 def security_incident_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
