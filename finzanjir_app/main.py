@@ -122,7 +122,7 @@ def readiness() -> dict[str, Any]:
         ("L06", "Data Disclosure & Sharing Control", "boundary_enforced_no_external_sharing"),
         ("L07", "Automation Safety & Control", "boundary_enforced_no_bank_actions"),
         ("L08", "Transaction Chain & Case Correlation", "partial"),
-        ("L09", "Citizen Transparency & Appeal", "planned"),
+        ("L09", "Citizen Transparency & Appeal", "synthetic_appeal_intake_review"),
         ("L10", "Privacy & Data Lifecycle", "planned"),
         ("L11", "Security Incident Response", "planned"),
         ("L12", "Knowledge Governance & AI Reliability", "planned"),
