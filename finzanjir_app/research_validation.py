@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from .store import append_audit, connect
+from .store import append_audit, connect, storage_backend
 
 ALLOWED_HYPOTHESES = {"HYP-ATMOS-001", "HYP-SINBAD-001"}
 ALLOWED_DECISIONS = {
@@ -29,6 +29,7 @@ def init_validation_store() -> None:
           validation_id TEXT PRIMARY KEY,
           tenant_id TEXT NOT NULL,
           hypothesis_id TEXT NOT NULL,
+          source_ref TEXT NOT NULL,
           source_description TEXT NOT NULL,
           collection_method TEXT NOT NULL,
           sample_definition TEXT NOT NULL,
@@ -48,6 +49,23 @@ def init_validation_store() -> None:
           created_at TEXT NOT NULL
         )
         """)
+        # Backward-compatible migration for records created before source_ref existed.
+        if storage_backend() == "postgresql":
+            columns = {
+                row["column_name"] for row in db.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name='research_validations'"
+                ).fetchall()
+            }
+        else:
+            columns = {row["name"] for row in db.execute(
+                "PRAGMA table_info(research_validations)"
+            ).fetchall()}
+        if "source_ref" not in columns:
+            db.execute(
+                "ALTER TABLE research_validations ADD COLUMN "
+                "source_ref TEXT NOT NULL DEFAULT 'SYN-SOURCE-UNSPECIFIED'"
+            )
         db.execute("""
         CREATE INDEX IF NOT EXISTS idx_research_validations_tenant
         ON research_validations(tenant_id, created_at DESC)
@@ -58,6 +76,7 @@ def _record_dict(row: Any) -> dict[str, Any]:
     return {
         "validation_id": row["validation_id"],
         "hypothesis_id": row["hypothesis_id"],
+        "source_ref": row["source_ref"],
         "source_description": row["source_description"],
         "collection_method": row["collection_method"],
         "sample_definition": row["sample_definition"],
@@ -102,14 +121,14 @@ def create_validation(tenant_id: str, payload: dict[str, Any], actor: str) -> di
     with connect() as db:
         db.execute(
             """INSERT INTO research_validations (
-            validation_id,tenant_id,hypothesis_id,source_description,collection_method,
+            validation_id,tenant_id,hypothesis_id,source_ref,source_description,collection_method,
             sample_definition,period_start,period_end,alternative_explanations_json,
             lawful_basis_assessment,minimised_fields_json,repeatability_result,
             data_quality_result,false_positive_analysis,false_negative_analysis,
             privacy_security_review,reviewer_role,decision,version,created_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
-                validation_id, tenant_id, payload["hypothesis_id"],
+                validation_id, tenant_id, payload["hypothesis_id"], payload["source_ref"],
                 payload["source_description"], payload["collection_method"],
                 payload["sample_definition"], payload["period_start"], payload["period_end"],
                 json.dumps(payload["alternative_explanations"], ensure_ascii=False),
@@ -124,6 +143,7 @@ def create_validation(tenant_id: str, payload: dict[str, Any], actor: str) -> di
         audit_payload = {
             "validation_id": validation_id,
             "hypothesis_id": payload["hypothesis_id"],
+            "source_ref": payload["source_ref"],
             "decision": payload["decision"],
             "version": payload["version"],
             "risk_engine_enabled": False,
