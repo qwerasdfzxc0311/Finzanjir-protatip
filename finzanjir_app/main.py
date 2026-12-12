@@ -587,6 +587,7 @@ class ResearchValidationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     synthetic: StrictBool
     hypothesis_id: Literal["HYP-ATMOS-001", "HYP-SINBAD-001"]
+    source_ref: str = Field(min_length=8, max_length=100, pattern=r"^SYN-SOURCE-[A-Za-z0-9._:-]+$")
     source_description: str = Field(min_length=10, max_length=1000)
     collection_method: str = Field(min_length=10, max_length=1000)
     sample_definition: str = Field(min_length=10, max_length=1000)
