@@ -1124,3 +1124,27 @@ def test_security_incidents_are_tenant_scoped_and_require_timezone_aware_detecti
     assert created.status_code == 200
     assert client.get(f"/api/security/incidents/{created.json()['incident_id']}",
         headers={"X-Tenant-ID":"other-tenant"}).status_code == 404
+
+
+def test_privacy_and_incident_free_text_rejects_personal_identifiers(client):
+    policy = client.post("/api/privacy/retention-policies",headers=HEADERS,json={
+        "synthetic":True,"category":"synthetic_case_metadata",
+        "purpose":"Contact citizen at private.person@example.com for retention.",
+        "lawful_basis_status":"LEGAL_REVIEW_REQUIRED","retention_days":30,
+        "trigger_event":"case_closed","policy_version":"pii-test-v1",
+        "actor":"demo-privacy-admin",
+    })
+    assert policy.status_code == 422
+    incident = client.post("/api/security/incidents",headers=HEADERS,json={
+        "synthetic":True,"incident_type":"OTHER","severity":"LOW",
+        "summary":"Incident relates to account number 123456789012.",
+        "affected_service":"demo-api","detected_at":"2026-12-12T10:00:00Z",
+        "reported_by":"demo-monitor",
+    })
+    assert incident.status_code == 422
+
+
+def test_readiness_reflects_l10_and_l11_workflows(client):
+    layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
+    assert layers["L10"] == "synthetic_retention_and_disposition_review_no_physical_deletion"
+    assert layers["L11"] == "synthetic_incident_register_and_audited_transitions_no_automatic_containment"
