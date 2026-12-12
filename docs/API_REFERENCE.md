@@ -9,6 +9,7 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 - `GET /api/requirements/{req_id}` — retrieve one REQ-001…REQ-024 requirement.
 - `GET /api/signals/registry` — read-only source catalogue: 15 base signals, 10 small-signal examples, 6 future advanced signals and illustrative rule scenarios.
 - `GET /api/signals/{signal_id}` — read one catalogue item. Catalogue entries are not activated Risk Engine rules.
+- `POST /api/signals/shadow-evaluate` — match synthetic SIG-ID combinations against the three source example scenarios only; returns no active score and never creates a Case.
 - `GET /api/rules` — active transparent prototype feature IDs, weights and calibration status; these generic features are not the formal SIG registry.
 
 - `GET /api/research/validations` — list synthetic validation records for the current tenant.
