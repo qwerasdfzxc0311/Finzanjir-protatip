@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events
+from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
@@ -296,6 +296,41 @@ def get_case_outcomes(case_id: str, tenant: str = Depends(tenant_id)) -> dict[st
         "feedback_eligible": False,
         "note": "Synthetic labels are not eligible for production rule/model calibration.",
     }
+
+
+class LinkSignalEventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    link_reason: str = Field(min_length=10, max_length=1000)
+    reviewer_role: str = Field(min_length=3, max_length=100)
+
+
+@app.post("/api/cases/{case_id}/signal-events/{event_ref}", dependencies=[Depends(write_guard)])
+def link_case_signal_event(
+    case_id: str, event_ref: str, request: LinkSignalEventRequest,
+    tenant: str = Depends(tenant_id),
+) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only synthetic signal events can be linked in this prototype.")
+    if not event_ref.startswith("SYN-"):
+        raise HTTPException(422, "event_ref must use a SYN- identifier.")
+    result = link_signal_event_to_case(
+        tenant, case_id, event_ref,
+        link_reason=request.link_reason,
+        reviewer_role=request.reviewer_role,
+        actor="demo-case-reviewer",
+    )
+    if result is None:
+        raise HTTPException(404, "Case or signal event not found in this tenant.")
+    return result
+
+
+@app.get("/api/cases/{case_id}/signal-events")
+def get_case_signal_events(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = list_case_signal_events(tenant, case_id)
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return {"case_id": case_id, "signal_events": result, "data_mode": "synthetic"}
 
 
 class AppealRequest(BaseModel):
