@@ -942,3 +942,31 @@ def test_research_validation_migrates_legacy_table_with_source_reference(monkeyp
         ("VAL-LEGACY-001",),
     ).fetchone()
     assert migrated["source_ref"] == "SYN-SOURCE-UNSPECIFIED"
+
+
+def test_sixteen_layer_architecture_is_complete_and_explicit_about_gates(client):
+    response = client.get("/api/layers")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["layer_count"] == 16
+    assert [x["id"] for x in body["layers"]] == [f"L{i:02d}" for i in range(1, 17)]
+    known = {x["id"] for x in body["layers"]}
+    for layer in body["layers"]:
+        assert layer["name"]
+        assert layer["status"] in {"partial", "boundary_enforced", "not_implemented", "blocked"}
+        assert layer["controls"]
+        assert layer["requirement_ids"]
+        assert layer["next_gate"]
+        assert set(layer["depends_on"]).issubset(known)
+    assert body["production_certified"] is False
+    assert body["bank_integration"] == "disabled"
+    assert body["transaction_actions"] == "not_supported"
+    assert body["source_approval"] == "TAKLIF / TASDIQLANMAGAN"
+    assert len(body["cross_cutting_controls"]) == 3
+
+
+def test_layer_detail_is_case_insensitive_and_unknown_layer_is_404(client):
+    response = client.get("/api/layers/l10")
+    assert response.status_code == 200
+    assert response.json()["name"] == "Privacy & Data Lifecycle"
+    assert client.get("/api/layers/L99").status_code == 404
