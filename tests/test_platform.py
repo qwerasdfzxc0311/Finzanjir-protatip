@@ -1309,3 +1309,70 @@ def test_knowledge_api_rejects_non_synthetic_and_personal_data(client):
 def test_readiness_reflects_l12_knowledge_governance(client):
     layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
     assert layers["L12"] == "versioned_synthetic_knowledge_review_and_unknown_answer_abstention_source_authentication_unverified"
+
+
+def test_l15_bounded_performance_benchmark_is_read_only_and_reports_limits(client):
+    before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
+    profile=client.get("/api/performance/profile").json()
+    assert profile["slo_status"] == "not_defined"
+    assert profile["capacity_status"] == "not_certified"
+    assert profile["benchmark_max_iterations"] == 500
+    result=client.get("/api/performance/benchmark?iterations=5")
+    assert result.status_code == 200
+    body=result.json()
+    assert body["iterations"] == 5
+    assert body["storage_writes"] == 0
+    assert body["audit_events_written"] == 0
+    assert body["load_test"] is False
+    assert body["latency_ms"]["p95"] >= 0
+    assert client.get("/api/performance/benchmark?iterations=501").status_code == 422
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"] == before
+
+
+def test_l16_synthetic_impact_metrics_have_correct_denominators_and_cohorts(client):
+    response=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json={
+        "synthetic":True,
+        "samples":[
+            {"sample_ref":"SYN-IMPACT-001","cohort":"group-a","synthetic_truth":True,"predicted_alert":True},
+            {"sample_ref":"SYN-IMPACT-002","cohort":"group-a","synthetic_truth":False,"predicted_alert":True},
+            {"sample_ref":"SYN-IMPACT-003","cohort":"group-b","synthetic_truth":False,"predicted_alert":False},
+            {"sample_ref":"SYN-IMPACT-004","cohort":"group-b","synthetic_truth":True,"predicted_alert":False},
+        ],
+    })
+    assert response.status_code == 200
+    body=response.json()
+    assert body["overall"]["tp"] == 1
+    assert body["overall"]["fp"] == 1
+    assert body["overall"]["tn"] == 1
+    assert body["overall"]["fn"] == 1
+    assert body["overall"]["precision"] == 0.5
+    assert body["overall"]["recall"] == 0.5
+    assert body["overall"]["false_positive_rate"] == 0.5
+    assert body["overall"]["false_negative_rate"] == 0.5
+    assert body["cohorts"]["group-a"]["sample_count"] == 2
+    assert body["feedback_eligible"] is False
+    assert body["causal_impact_claim"] is False
+
+
+def test_l16_zero_denominator_is_null_and_non_synthetic_labels_are_rejected(client):
+    zero=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json={
+        "synthetic":True,"samples":[
+            {"sample_ref":"SYN-IMPACT-ZERO-001","cohort":"all-negative","synthetic_truth":False,"predicted_alert":False}
+        ],
+    })
+    assert zero.status_code == 200
+    assert zero.json()["overall"]["precision"] is None
+    assert zero.json()["overall"]["recall"] is None
+    assert zero.json()["overall"]["false_negative_rate"] is None
+    rejected=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json={
+        "synthetic":False,"samples":[
+            {"sample_ref":"SYN-IMPACT-REAL-001","cohort":"test","synthetic_truth":True,"predicted_alert":True}
+        ],
+    })
+    assert rejected.status_code == 400
+
+
+def test_readiness_reflects_l15_and_l16_measurement_harnesses(client):
+    layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
+    assert layers["L15"] == "bounded_in_process_synthetic_benchmark_no_http_or_database_load_test"
+    assert layers["L16"] == "synthetic_confusion_matrix_and_cohort_metrics_no_real_world_impact_measurement"
