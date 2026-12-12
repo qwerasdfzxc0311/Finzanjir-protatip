@@ -309,3 +309,48 @@ def list_case_graph(tenant_id: str, case_id: str) -> dict[str, Any] | None:
         "cross_case_matching": False,
         "data_mode": "synthetic",
     }
+
+
+def cross_match_entity(tenant_id: str, entity_type: str, entity_ref: str) -> dict[str, Any]:
+    with connect() as db:
+        rows = db.execute(
+            """SELECT edge_id,case_id,source_entity_type,source_entity_ref,
+                      relationship_type,target_entity_type,target_entity_ref,
+                      evidence_ref,observed_at,declared_confidence,limitations,
+                      source_authentication
+               FROM case_graph_edges
+               WHERE tenant_id=? AND (
+                 (source_entity_type=? AND source_entity_ref=?) OR
+                 (target_entity_type=? AND target_entity_ref=?)
+               )
+               ORDER BY created_at DESC LIMIT 200""",
+            (tenant_id, entity_type, entity_ref, entity_type, entity_ref),
+        ).fetchall()
+    matches = [{
+        "edge_id": row["edge_id"],
+        "case_id": row["case_id"],
+        "source": {"entity_type": row["source_entity_type"], "entity_ref": row["source_entity_ref"]},
+        "relationship_type": row["relationship_type"],
+        "target": {"entity_type": row["target_entity_type"], "entity_ref": row["target_entity_ref"]},
+        "evidence_ref": row["evidence_ref"],
+        "observed_at": row["observed_at"],
+        "declared_confidence": row["declared_confidence"],
+        "limitations": row["limitations"],
+        "source_authentication": row["source_authentication"],
+    } for row in rows]
+    return {
+        "query": {"entity_type": entity_type, "entity_ref": entity_ref},
+        "match_basis": "exact_reference_match",
+        "matches": matches,
+        "match_count": len(matches),
+        "finding": False,
+        "risk_score_effect": False,
+        "cross_tenant_search": False,
+        "data_mode": "synthetic",
+        "limitations": [
+            "Exact reference equality only; no fuzzy identity resolution is performed.",
+            "A shared identifier does not establish common control, wrongdoing or fraud.",
+            "Only explicit graph edges with attached Case evidence are searched.",
+            "Source authentication remains not_verified.",
+        ],
+    }
