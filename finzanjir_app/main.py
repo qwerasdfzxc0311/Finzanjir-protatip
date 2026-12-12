@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal
+from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
 from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
@@ -231,6 +231,49 @@ def research_hypotheses() -> dict[str, Any]:
             "versioning_and_monitoring",
         ],
         "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
+    }
+
+
+class CaseOutcomeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    outcome_type: Literal[
+        "SYNTHETIC_TEST_CONFIRMED",
+        "SYNTHETIC_TEST_NOT_SUBSTANTIATED",
+        "UNRESOLVED",
+        "CORRECTED",
+    ]
+    source_type: Literal["synthetic_test_fixture", "synthetic_human_review"]
+    source_ref: str = Field(min_length=5, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
+    note: str = Field(min_length=10, max_length=1000)
+    recorded_by_role: str = Field(min_length=3, max_length=100)
+
+
+@app.post("/api/cases/{case_id}/outcomes", dependencies=[Depends(write_guard)])
+def create_case_outcome(
+    case_id: str, request: CaseOutcomeRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic Case outcomes are accepted.")
+    result = record_case_outcome(
+        tenant, case_id, request.model_dump(exclude={"synthetic"}),
+        actor="demo-outcome-reviewer",
+    )
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return result
+
+
+@app.get("/api/cases/{case_id}/outcomes")
+def get_case_outcomes(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = list_case_outcomes(tenant, case_id)
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return {
+        "case_id": case_id,
+        "outcomes": result,
+        "feedback_eligible": False,
+        "note": "Synthetic labels are not eligible for production rule/model calibration.",
     }
 
 
