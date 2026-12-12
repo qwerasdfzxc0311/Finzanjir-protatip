@@ -571,6 +571,18 @@ def get_case_graph(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, 
     return result
 
 
+def _validate_synthetic_metadata_text(value: str) -> str:
+    # Free-text metadata must not become a side channel for customer records.
+    if re.search(r"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", value):
+        raise ValueError("Personal email addresses are not accepted in synthetic metadata.")
+    digits = re.sub(r"\\D", "", value)
+    if len(digits) >= 10:
+        raise ValueError("Long numeric identifiers or phone/card/account numbers are not accepted.")
+    if re.search(r"(?i)\\b(?:card_number|pan|cvv|cvc|otp_value|pin_code|password_value|account_number|phone_number|passport_number|national_id)\\b", value):
+        raise ValueError("Sensitive identifier field names are not accepted; use synthetic references only.")
+    return value
+
+
 class ResearchValidationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     synthetic: StrictBool
@@ -595,6 +607,20 @@ class ResearchValidationRequest(BaseModel):
     ]
     version: str = Field(min_length=1, max_length=40)
     actor: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+    @field_validator(
+        "source_description", "collection_method", "sample_definition",
+        "alternative_explanations", "lawful_basis_assessment", "minimised_fields",
+        "repeatability_result", "data_quality_result", "false_positive_analysis",
+        "false_negative_analysis", "privacy_security_review",
+    )
+    @classmethod
+    def reject_personal_data_in_metadata(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            for item in value:
+                _validate_synthetic_metadata_text(item)
+            return value
+        return _validate_synthetic_metadata_text(value)
 
 
 @app.get("/api/research/validations")
