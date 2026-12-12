@@ -159,6 +159,7 @@ def test_research_validation_gate_is_persisted_and_never_activates_scoring(clien
     assert created.status_code == 200
     body = created.json()
     assert body["decision"] == "ACCEPTED_PENDING_RULE_RELEASE"
+    assert body["source_ref"] == "SYN-SOURCE-TEST-001"
     assert body["risk_engine_enabled"] is False
     assert "separate rule governance approval" in body["status_meaning"]
 
@@ -174,6 +175,7 @@ def test_research_validation_rejects_non_synthetic_and_unknown_hypothesis(client
     payload = {
         "synthetic": False,
         "hypothesis_id": "HYP-ATMOS-001",
+        "source_ref": "SYN-SOURCE-TEST-002",
         "source_description": "Synthetic example source record for validation workflow",
         "collection_method": "Synthetic test fixture; no external source was contacted",
         "sample_definition": "Ten artificial payment-flow records with no personal data",
