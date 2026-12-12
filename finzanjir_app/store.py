@@ -66,6 +66,16 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_case_appeals_case
         ON case_appeals(tenant_id, case_id, created_at);
+        CREATE TABLE IF NOT EXISTS case_outcomes (
+          outcome_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
+          outcome_type TEXT NOT NULL, source_type TEXT NOT NULL, source_ref TEXT NOT NULL,
+          label_quality TEXT NOT NULL, note TEXT NOT NULL, recorded_by_role TEXT NOT NULL,
+          feedback_eligible INTEGER NOT NULL, created_at TEXT NOT NULL,
+          FOREIGN KEY(case_id) REFERENCES cases(case_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_case_outcomes_case
+        ON case_outcomes(tenant_id, case_id, created_at);
+
 
 
         """)
@@ -482,3 +492,74 @@ def resolve_case_appeal(
             (tenant_id, appeal_id),
         ).fetchone()
         return _appeal_dict(updated)
+
+
+def record_case_outcome(
+    tenant_id: str, case_id: str, outcome: dict[str, Any], actor: str
+) -> dict[str, Any] | None:
+    now = datetime.now(timezone.utc).isoformat()
+    outcome_id = "OUT-" + uuid4().hex[:12].upper()
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        feedback_eligible = False  # Synthetic labels must never train or calibrate production rules.
+        db.execute(
+            """INSERT INTO case_outcomes (
+            outcome_id,tenant_id,case_id,outcome_type,source_type,source_ref,
+            label_quality,note,recorded_by_role,feedback_eligible,created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                outcome_id, tenant_id, case_id, outcome["outcome_type"],
+                outcome["source_type"], outcome["source_ref"],
+                "synthetic_test_label", outcome["note"], outcome["recorded_by_role"],
+                1 if feedback_eligible else 0, now,
+            ),
+        )
+        payload = {
+            "outcome_id": outcome_id, "outcome_type": outcome["outcome_type"],
+            "source_type": outcome["source_type"], "source_ref": outcome["source_ref"],
+            "label_quality": "synthetic_test_label",
+            "feedback_eligible": False, "data_mode": "synthetic",
+        }
+        append_audit(
+            db, tenant_id=tenant_id, case_id=case_id,
+            event_type="CaseOutcomeRecorded", actor=actor, payload=payload,
+        )
+        row = db.execute(
+            "SELECT * FROM case_outcomes WHERE outcome_id=?", (outcome_id,)
+        ).fetchone()
+        return _outcome_dict(row)
+
+
+def _outcome_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "outcome_id": row["outcome_id"],
+        "case_id": row["case_id"],
+        "outcome_type": row["outcome_type"],
+        "source_type": row["source_type"],
+        "source_ref": row["source_ref"],
+        "label_quality": row["label_quality"],
+        "note": row["note"],
+        "recorded_by_role": row["recorded_by_role"],
+        "feedback_eligible": bool(row["feedback_eligible"]),
+        "created_at": row["created_at"],
+        "data_mode": "synthetic",
+    }
+
+
+def list_case_outcomes(tenant_id: str, case_id: str) -> list[dict[str, Any]] | None:
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        rows = db.execute(
+            """SELECT * FROM case_outcomes
+               WHERE tenant_id=? AND case_id=? ORDER BY created_at DESC""",
+            (tenant_id, case_id),
+        ).fetchall()
+        return [_outcome_dict(row) for row in rows]
