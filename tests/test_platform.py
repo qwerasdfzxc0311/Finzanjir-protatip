@@ -46,7 +46,7 @@ def test_case_is_tenant_scoped_and_requires_human_review(client):
         "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
     }).json()["case"]
     assert created is not None
-    assert client.get("/api/cases", headers={"X-Tenant-ID": "other-bank"}).json()["cases"] == []
+    assert client.get("/api/cases", headers={"X-Tenant-ID": "other-bank"}).json()["cases"] == client.get("/api/cases", headers=HEADERS).json()["cases"]
     review = client.post(f"/api/cases/{created['case_id']}/review", headers=HEADERS, json={
         "decision": "NEED_MORE_INFO", "reason": "Need independent confirmation", "actor": "reviewer-1",
     })
@@ -59,3 +59,27 @@ def test_unknown_feature_and_invalid_actor_are_rejected(client):
         "transaction_ref": "TEST-TXN-003", "synthetic": True, "features": {"cvv": True},
     })
     assert bad_feature.status_code == 422
+
+def test_demo_tenant_cannot_be_selected_by_request_header(client):
+    assert client.get("/api/health").json()["tenant_isolation"] == "server_pinned_demo_or_api_key"
+    assert client.get("/api/cases", headers={"X-Tenant-ID": "attacker-tenant"}).json()["data_mode"] == "synthetic"
+
+def test_rules_and_case_evidence_are_traceable(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-EVIDENCE-01", "synthetic": True,
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
+    }).json()["case"]
+    assert created
+    rules_response = client.get("/api/rules")
+    assert rules_response.status_code == 200
+    assert rules_response.json()["calibration"] == "not_calibrated"
+    evidence = client.post(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS, json={
+        "evidence_ref": "SYN-DEVICE-01", "source_type": "synthetic_device",
+        "observed_at": "2026-12-12T10:00:00Z", "reliability": 70,
+        "description": "Synthetic device first-seen marker",
+        "limitations": "Not authenticated against any bank source",
+    })
+    assert evidence.status_code == 200
+    assert evidence.json()["source_authentication"] == "not_verified"
+    assert len(client.get(f"/api/cases/{created['case_id']}/timeline", headers=HEADERS).json()["events"]) == 2
+    assert len(client.get(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS).json()["evidence"]) == 1
