@@ -41,6 +41,21 @@ def init_db() -> None:
           FOREIGN KEY(case_id) REFERENCES cases(case_id)
         );
         CREATE INDEX IF NOT EXISTS idx_evidence_case ON case_evidence(tenant_id, case_id, created_at);
+        CREATE TABLE IF NOT EXISTS case_graph_edges (
+          edge_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
+          source_entity_type TEXT NOT NULL, source_entity_ref TEXT NOT NULL,
+          relationship_type TEXT NOT NULL, target_entity_type TEXT NOT NULL,
+          target_entity_ref TEXT NOT NULL, evidence_ref TEXT NOT NULL,
+          observed_at TEXT NOT NULL, declared_confidence INTEGER,
+          limitations TEXT NOT NULL, source_authentication TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(tenant_id, case_id, source_entity_type, source_entity_ref,
+                 relationship_type, target_entity_type, target_entity_ref, evidence_ref),
+          FOREIGN KEY(case_id) REFERENCES cases(case_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_graph_edges_case
+        ON case_graph_edges(tenant_id, case_id, created_at);
+
         """)
 
 def _canonical(payload: dict[str, Any]) -> str:
@@ -206,3 +221,91 @@ def list_case_evidence(tenant_id: str, case_id: str) -> list[dict[str, Any]] | N
                  "reliability": r["reliability"], "description": r["description"],
                  "limitations": r["limitations"], "created_at": r["created_at"],
                  "source_authentication": "not_verified"} for r in rows]
+
+
+def add_case_graph_edge(tenant_id: str, case_id: str, edge: dict[str, Any], actor: str) -> dict[str, Any] | None:
+    now = datetime.now(timezone.utc).isoformat()
+    edge_id = "EDGE-" + uuid4().hex[:12].upper()
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        evidence = db.execute(
+            """SELECT 1 FROM case_evidence
+               WHERE tenant_id=? AND case_id=? AND evidence_ref=?""",
+            (tenant_id, case_id, edge["evidence_ref"]),
+        ).fetchone()
+        if not evidence:
+            raise ValueError("graph edge must reference evidence already attached to this Case")
+        try:
+            db.execute(
+                """INSERT INTO case_graph_edges (
+                edge_id,tenant_id,case_id,source_entity_type,source_entity_ref,
+                relationship_type,target_entity_type,target_entity_ref,evidence_ref,
+                observed_at,declared_confidence,limitations,source_authentication,created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    edge_id, tenant_id, case_id, edge["source_entity_type"],
+                    edge["source_entity_ref"], edge["relationship_type"],
+                    edge["target_entity_type"], edge["target_entity_ref"],
+                    edge["evidence_ref"], edge["observed_at"],
+                    edge.get("declared_confidence"), edge["limitations"],
+                    "not_verified", now,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("duplicate graph edge for this Case and evidence reference") from exc
+        payload = {
+            "edge_id": edge_id, **edge,
+            "source_authentication": "not_verified",
+            "data_mode": "synthetic",
+            "risk_score_effect": False,
+        }
+        append_audit(
+            db, tenant_id=tenant_id, case_id=case_id,
+            event_type="GraphEdgeAdded", actor=actor, payload=payload,
+        )
+        return payload
+
+
+def list_case_graph(tenant_id: str, case_id: str) -> dict[str, Any] | None:
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        rows = db.execute(
+            """SELECT * FROM case_graph_edges
+               WHERE tenant_id=? AND case_id=? ORDER BY created_at, edge_id""",
+            (tenant_id, case_id),
+        ).fetchall()
+    nodes: dict[tuple[str, str], dict[str, str]] = {}
+    edges: list[dict[str, Any]] = []
+    for row in rows:
+        source_key = (row["source_entity_type"], row["source_entity_ref"])
+        target_key = (row["target_entity_type"], row["target_entity_ref"])
+        nodes.setdefault(source_key, {"entity_type": source_key[0], "entity_ref": source_key[1]})
+        nodes.setdefault(target_key, {"entity_type": target_key[0], "entity_ref": target_key[1]})
+        edges.append({
+            "edge_id": row["edge_id"],
+            "source": {"entity_type": source_key[0], "entity_ref": source_key[1]},
+            "relationship_type": row["relationship_type"],
+            "target": {"entity_type": target_key[0], "entity_ref": target_key[1]},
+            "evidence_ref": row["evidence_ref"],
+            "observed_at": row["observed_at"],
+            "declared_confidence": row["declared_confidence"],
+            "limitations": row["limitations"],
+            "source_authentication": row["source_authentication"],
+            "risk_score_effect": False,
+        })
+    return {
+        "case_id": case_id,
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "inference_performed": False,
+        "cross_case_matching": False,
+        "data_mode": "synthetic",
+    }
