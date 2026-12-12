@@ -109,6 +109,35 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                 if value is not None and not _is_ref(value):
                     raise ValueError(f"history.{list_name}.{field} must use a SYN- reference")
 
+    recent_history_valid = all(
+        isinstance(item, dict)
+        and _is_ref(item.get("event_ref"))
+        and _ts(item.get("occurred_at")) is not None
+        and item.get("event_type") in {"incoming", "outgoing"}
+        and _number(item.get("amount")) is not None
+        and all(_is_ref(item.get(field)) for field in (
+            "sender_account_ref", "recipient_account_ref", "card_ref", "device_ref"
+        ))
+        for item in recent
+    )
+    device_card_links = history.get("device_card_links", [])
+    device_card_links_valid = isinstance(device_card_links, list) and all(
+        isinstance(item, dict) and _is_ref(item.get("device_ref")) and _is_ref(item.get("card_ref"))
+        for item in device_card_links
+    )
+    shared_attribute_links = history.get("shared_attribute_links", [])
+    shared_attribute_links_valid = isinstance(shared_attribute_links, list) and all(
+        isinstance(item, dict)
+        and item.get("attribute_type") in {"phone", "device"}
+        and _is_ref(item.get("attribute_ref")) and _is_ref(item.get("account_ref"))
+        for item in shared_attribute_links
+    )
+    transfer_edges = history.get("transfer_edges", [])
+    transfer_edges_valid = isinstance(transfer_edges, list) and all(
+        isinstance(item, dict) and _is_ref(item.get("sender_ref")) and _is_ref(item.get("recipient_ref"))
+        for item in transfer_edges
+    )
+
     results: list[dict[str, Any]] = []
 
     # SIG-001 — the source describes an amount 5–10 times above the baseline.
@@ -131,8 +160,10 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
         recent = []
     if not _is_ref(card_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-002", "NOT_EVALUATED_MISSING_DATA", "Card reference and complete recent transaction history are required."))
+    elif not recent_history_valid:
+        results.append(_result("SIG-002", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Recent transaction history contains missing or invalid required fields."))
     else:
-        matching = [item for item in recent if isinstance(item, dict) and item.get("card_ref") == card_ref]
+        matching = [item for item in recent if item.get("card_ref") == card_ref]
         invalid_time = any(_ts(item.get("occurred_at")) is None for item in matching)
         if invalid_time:
             results.append(_result("SIG-002", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "A matching card-history event has a missing or invalid timestamp."))
@@ -146,9 +177,11 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     # SIG-003 — incoming funds followed by outgoing transfer in 1–2 minutes.
     if event_type != "outgoing" or not _is_ref(sender_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-003", "NOT_EVALUATED_MISSING_DATA", "Outgoing event, sender account and complete transaction history are required."))
+    elif not recent_history_valid:
+        results.append(_result("SIG-003", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Recent transaction history contains missing or invalid required fields."))
     else:
-        incoming_matches = [item for item in recent if isinstance(item, dict)
-                            and item.get("event_type") == "incoming"
+        incoming_matches = [item for item in recent
+                            if item.get("event_type") == "incoming"
                             and item.get("recipient_account_ref") == sender_ref]
         if any(_ts(item.get("occurred_at")) is None for item in incoming_matches):
             results.append(_result("SIG-003", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "A matching incoming event has a missing or invalid timestamp."))
@@ -175,9 +208,11 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     limit = _number(history.get("transaction_limit"))
     if limit is None or amount is None or event_type != "outgoing" or not _is_ref(sender_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-005", "NOT_EVALUATED_MISSING_DATA", "Outgoing amount, transaction limit, sender and complete transaction history are required."))
+    elif not recent_history_valid:
+        results.append(_result("SIG-005", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Recent transaction history contains missing or invalid required fields."))
     else:
-        outgoing_matches = [item for item in recent if isinstance(item, dict)
-                            and item.get("event_type") == "outgoing"
+        outgoing_matches = [item for item in recent
+                            if item.get("event_type") == "outgoing"
                             and item.get("sender_account_ref") == sender_ref]
         if any(_ts(item.get("occurred_at")) is None or _number(item.get("amount")) is None
                for item in outgoing_matches):
@@ -213,6 +248,8 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     links = history.get("device_card_links", [])
     if not _is_ref(device_ref) or not _is_ref(card_ref) or history.get("device_card_history_complete") is not True or not isinstance(links, list):
         results.append(_result("SIG-008", "NOT_EVALUATED_MISSING_DATA", "Device/card references and complete device-card history are required."))
+    elif not device_card_links_valid:
+        results.append(_result("SIG-008", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Device-card history contains missing or invalid references."))
     else:
         cards = {card_ref}
         for item in links:
@@ -275,6 +312,8 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     shared_links = history.get("shared_attribute_links", [])
     if not _is_ref(account_ref) or not isinstance(shared_links, list) or history.get("shared_attribute_history_complete") is not True:
         results.append(_result("SIG-014", "NOT_EVALUATED_MISSING_DATA", "Account reference and complete shared-attribute history are required."))
+    elif not shared_attribute_links_valid:
+        results.append(_result("SIG-014", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Shared-attribute history contains missing or invalid fields."))
     else:
         shared_accounts = {account_ref}
         for item in shared_links:
@@ -291,6 +330,8 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     edges = history.get("transfer_edges", [])
     if not isinstance(edges, list) or history.get("transfer_history_complete") is not True or not _is_ref(sender_ref) or not _is_ref(recipient_ref):
         results.append(_result("SIG-015", "NOT_EVALUATED_MISSING_DATA", "Current sender/recipient and complete transfer-edge history are required."))
+    elif not transfer_edges_valid:
+        results.append(_result("SIG-015", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Transfer-edge history contains missing or invalid references."))
     else:
         pairs = set()
         for item in edges:
