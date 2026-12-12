@@ -26,6 +26,7 @@ from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
+from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 
 app = FastAPI(
@@ -978,3 +979,23 @@ def impact_evaluate_synthetic(request: SyntheticImpactRequest) -> dict[str, Any]
         raise HTTPException(400,"Only synthetic impact fixtures are accepted.")
     rows=[x.model_dump(exclude={"sample_ref"}) for x in request.samples]
     return evaluate_synthetic_impact(rows)
+
+
+# L04/L06/L09 — declarative role and field-disclosure contract.
+class AccessEvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field(min_length=2,max_length=40)
+    action: str = Field(min_length=3,max_length=80)
+    resource: str = Field(min_length=2,max_length=40)
+
+@app.get("/api/access/policy")
+def access_policy() -> dict[str, Any]:
+    return get_access_policy()
+
+@app.post("/api/access/evaluate")
+def access_evaluate(request: AccessEvaluationRequest) -> dict[str, Any]:
+    return evaluate_access(request.role,request.action,request.resource)
+
+@app.get("/api/access/fields/{role}/{resource}")
+def access_field_policy(role: str,resource: str) -> dict[str, Any]:
+    return visible_fields(role,resource)
