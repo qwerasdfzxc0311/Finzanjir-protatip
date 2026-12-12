@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
+from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
@@ -377,6 +377,36 @@ class SyntheticSignalDetectionRequest(BaseModel):
     synthetic: StrictBool
     event: dict[str, Any]
     history: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/api/signal-events", dependencies=[Depends(write_guard)])
+def ingest_synthetic_signal_event(
+    request: SyntheticSignalDetectionRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic signal events are accepted.")
+    payload = request.model_dump()
+    try:
+        detection = detect_synthetic_signals(payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    try:
+        return record_signal_event(tenant, payload, detection)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/signal-events")
+def get_signal_event_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"events": list_signal_events(tenant), "data_mode": "synthetic"}
+
+
+@app.get("/api/signal-events/{event_ref}")
+def get_signal_event_detail(event_ref: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = get_signal_event(tenant, event_ref)
+    if result is None:
+        raise HTTPException(404, "Signal event not found in this tenant.")
+    return result
 
 
 @app.post("/api/signals/detect-synthetic")
