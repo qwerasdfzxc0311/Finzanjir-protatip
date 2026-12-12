@@ -134,6 +134,15 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_signal_events_tenant_created
         ON signal_events(tenant_id, created_at);
+        CREATE TABLE IF NOT EXISTS case_signal_events (
+          tenant_id TEXT NOT NULL, case_id TEXT NOT NULL, event_ref TEXT NOT NULL,
+          link_reason TEXT NOT NULL, reviewer_role TEXT NOT NULL, created_at TEXT NOT NULL,
+          PRIMARY KEY(tenant_id, case_id, event_ref),
+          FOREIGN KEY(case_id) REFERENCES cases(case_id),
+          FOREIGN KEY(tenant_id, event_ref) REFERENCES signal_events(tenant_id, event_ref)
+        );
+        CREATE INDEX IF NOT EXISTS idx_case_signal_events_case
+        ON case_signal_events(tenant_id, case_id, created_at);
         CREATE TABLE IF NOT EXISTS case_outcomes (
           outcome_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, case_id TEXT NOT NULL,
           outcome_type TEXT NOT NULL, source_type TEXT NOT NULL, source_ref TEXT NOT NULL,
@@ -718,4 +727,88 @@ def list_signal_events(tenant_id: str) -> list[dict[str, Any]]:
         "created_at": row["created_at"],
         "detected_candidate_count": json.loads(row["detection_json"])["detected_candidate_count"],
         "data_mode": "synthetic",
+    } for row in rows]
+
+
+def link_signal_event_to_case(
+    tenant_id: str, case_id: str, event_ref: str, *,
+    link_reason: str, reviewer_role: str, actor: str
+) -> dict[str, Any] | None:
+    now = datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        event = db.execute(
+            "SELECT detector_version,detection_json FROM signal_events WHERE tenant_id=? AND event_ref=?",
+            (tenant_id, event_ref),
+        ).fetchone()
+        if not case or not event:
+            return None
+        existing = db.execute(
+            """SELECT * FROM case_signal_events
+               WHERE tenant_id=? AND case_id=? AND event_ref=?""",
+            (tenant_id, case_id, event_ref),
+        ).fetchone()
+        if existing:
+            return {
+                "case_id": case_id, "event_ref": event_ref,
+                "link_reason": existing["link_reason"],
+                "reviewer_role": existing["reviewer_role"],
+                "created_at": existing["created_at"],
+                "replayed": True,
+                "risk_score_effect": False,
+                "case_creation": False,
+                "bank_action": False,
+            }
+        db.execute(
+            """INSERT INTO case_signal_events
+               (tenant_id,case_id,event_ref,link_reason,reviewer_role,created_at)
+               VALUES (?,?,?,?,?,?)""",
+            (tenant_id, case_id, event_ref, link_reason, reviewer_role, now),
+        )
+        append_audit(
+            db, tenant_id=tenant_id, case_id=case_id,
+            event_type="SignalEventLinkedToCase", actor=actor,
+            payload={
+                "event_ref": event_ref, "link_reason": link_reason,
+                "reviewer_role": reviewer_role,
+                "detector_version": event["detector_version"],
+                "risk_score_effect": False, "bank_action": False,
+            },
+        )
+        return {
+            "case_id": case_id, "event_ref": event_ref,
+            "link_reason": link_reason, "reviewer_role": reviewer_role,
+            "created_at": now, "replayed": False,
+            "risk_score_effect": False, "case_creation": False, "bank_action": False,
+        }
+
+
+def list_case_signal_events(tenant_id: str, case_id: str) -> list[dict[str, Any]] | None:
+    with connect() as db:
+        case = db.execute(
+            "SELECT 1 FROM cases WHERE tenant_id=? AND case_id=?", (tenant_id, case_id)
+        ).fetchone()
+        if not case:
+            return None
+        rows = db.execute(
+            """SELECT cse.event_ref,cse.link_reason,cse.reviewer_role,cse.created_at,
+                      se.detector_version,se.detection_json
+               FROM case_signal_events cse
+               JOIN signal_events se
+                 ON se.tenant_id=cse.tenant_id AND se.event_ref=cse.event_ref
+               WHERE cse.tenant_id=? AND cse.case_id=?
+               ORDER BY cse.created_at DESC""",
+            (tenant_id, case_id),
+        ).fetchall()
+    return [{
+        "event_ref": row["event_ref"],
+        "link_reason": row["link_reason"],
+        "reviewer_role": row["reviewer_role"],
+        "created_at": row["created_at"],
+        "detector_version": row["detector_version"],
+        "detected_candidate_count": json.loads(row["detection_json"])["detected_candidate_count"],
+        "risk_score_effect": False,
+        "bank_action": False,
     } for row in rows]
