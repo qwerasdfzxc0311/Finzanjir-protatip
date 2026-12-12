@@ -335,7 +335,7 @@ def add_case_graph_edge(tenant_id: str, case_id: str, edge: dict[str, Any], acto
                     "not_verified", now,
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except DB_INTEGRITY_ERRORS as exc:
             raise ValueError("duplicate graph edge for this Case and evidence reference") from exc
         payload = {
             "edge_id": edge_id, **edge,
@@ -457,7 +457,7 @@ def create_case_appeal(
                  appeal["issue_type"], appeal["message"],
                  appeal["requested_correction"], "RECEIVED", now),
             )
-        except sqlite3.IntegrityError as exc:
+        except DB_INTEGRITY_ERRORS as exc:
             raise ValueError("request_ref already exists for this tenant") from exc
         payload = {
             "appeal_id": appeal_id, "request_ref": appeal["request_ref"],
