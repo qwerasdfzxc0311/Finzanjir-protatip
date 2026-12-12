@@ -31,7 +31,7 @@ Updated: 2026-12-12
 
 ## Next engineering gates
 
-The research validation workflow (including a persisted synthetic source reference), privacy checks and dashboard entry form are implemented on branch `implementation/research-validation-gate-v1`; GitHub Actions run 275 passed 40 tests on SQLite and 40 tests on PostgreSQL, and the dashboard JavaScript syntax check passed. The change is not deployed to Render or merged to `main`. The workflow records synthetic assessment metadata only; it does not validate external evidence, grant legal authority, or activate SINBAD/ATMOS as Risk Engine indicators. The API rejects email addresses, long numeric identifiers and explicitly sensitive identifier field names in free-text validation metadata.
+The research validation workflow (including a persisted synthetic source reference), privacy checks and dashboard entry form are implemented on branch `implementation/research-validation-gate-v1`; GitHub Actions run 294 passed 41 tests on SQLite and 41 tests on PostgreSQL, and the dashboard JavaScript syntax check passed. The change is not deployed to Render or merged to `main`. The workflow records synthetic assessment metadata only; it does not validate external evidence, grant legal authority, or activate SINBAD/ATMOS as Risk Engine indicators. The API rejects email addresses, long numeric identifiers and explicitly sensitive identifier field names in free-text validation metadata.
 
 
 1. Add managed PostgreSQL and database-enforced tenant isolation.
