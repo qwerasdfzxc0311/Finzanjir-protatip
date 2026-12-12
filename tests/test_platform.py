@@ -1050,12 +1050,7 @@ def test_privacy_disposition_demo_mode_ignores_tenant_header_and_cannot_be_redec
         })
     # Demo mode deliberately pins every request to demo-bank; caller headers do not select tenants.
     assert other_tenant.status_code == 200
-    first = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
-        headers=HEADERS, json={
-            "decision":"REJECTED","reviewer_role":"demo-reviewer",
-            "review_note":"Rejected after synthetic governance review.",
-            "actor":"demo-reviewer",
-        })
+    first = other_tenant
     assert first.status_code == 200
     second = client.post(f"/api/privacy/disposition-requests/{request_id}/review",
         headers=HEADERS, json={
