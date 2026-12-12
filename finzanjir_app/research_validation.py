@@ -6,7 +6,7 @@ still requires a separate, versioned rule-release approval before scoring.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -90,7 +90,12 @@ def create_validation(tenant_id: str, payload: dict[str, Any], actor: str) -> di
         raise ValueError("unsupported research hypothesis")
     if payload["decision"] not in ALLOWED_DECISIONS:
         raise ValueError("unsupported validation decision")
-    if payload["period_end"] < payload["period_start"]:
+    try:
+        start_date = date.fromisoformat(payload["period_start"])
+        end_date = date.fromisoformat(payload["period_end"])
+    except ValueError as exc:
+        raise ValueError("period_start and period_end must be valid ISO dates") from exc
+    if end_date < start_date:
         raise ValueError("period_end must not be earlier than period_start")
     validation_id = "VAL-" + uuid4().hex[:12].upper()
     created_at = datetime.now(timezone.utc).isoformat()
