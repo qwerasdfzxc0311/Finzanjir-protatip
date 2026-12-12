@@ -22,28 +22,15 @@ def init_db() -> None:
     with connect() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS cases (
-          case_id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL,
-          transaction_ref TEXT NOT NULL,
-          status TEXT NOT NULL,
-          risk_score INTEGER NOT NULL,
-          risk_band TEXT NOT NULL,
-          summary_json TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
+          case_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, transaction_ref TEXT NOT NULL,
+          status TEXT NOT NULL, risk_score INTEGER NOT NULL, risk_band TEXT NOT NULL,
+          summary_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_cases_tenant_created ON cases(tenant_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS audit_events (
-          sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-          event_id TEXT UNIQUE NOT NULL,
-          tenant_id TEXT NOT NULL,
-          case_id TEXT,
-          event_type TEXT NOT NULL,
-          actor TEXT NOT NULL,
-          occurred_at TEXT NOT NULL,
-          payload_json TEXT NOT NULL,
-          previous_hash TEXT,
-          record_hash TEXT NOT NULL
+          sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL,
+          tenant_id TEXT NOT NULL, case_id TEXT, event_type TEXT NOT NULL, actor TEXT NOT NULL,
+          occurred_at TEXT NOT NULL, payload_json TEXT NOT NULL, previous_hash TEXT, record_hash TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_audit_tenant_sequence ON audit_events(tenant_id, sequence);
         """)
@@ -110,8 +97,8 @@ def list_cases(tenant_id: str) -> list[dict[str, Any]]:
         return [_case_dict(row) for row in rows]
 
 def review_case(tenant_id: str, case_id: str, *, decision: str, reason: str, actor: str) -> dict[str, Any] | None:
-    if decision not in {"BENIGN", "CONFIRMED_FRAUD", "NEED_MORE_INFO"}:
-        raise ValueError("unsupported human decision")
+    if decision not in {"NOT_SUBSTANTIATED", "ESCALATE_TO_BANK", "NEED_MORE_INFO"}:
+        raise ValueError("unsupported human review outcome")
     now = datetime.now(timezone.utc).isoformat()
     with connect() as db:
         row = db.execute(
@@ -128,7 +115,8 @@ def review_case(tenant_id: str, case_id: str, *, decision: str, reason: str, act
         )
         append_audit(db, tenant_id=tenant_id, case_id=case_id,
                      event_type="HumanReviewRecorded", actor=actor,
-                     payload={"decision": decision, "reason": reason, "authoritative": True})
+                     payload={"review_outcome": decision, "reason": reason,
+                              "legal_finding": False, "bank_action_executed": False})
         updated = db.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
         return _case_dict(updated)
 
