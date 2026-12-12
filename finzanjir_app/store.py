@@ -40,7 +40,7 @@ class PostgresConnection:
     def executescript(self, script: str) -> None:
         import re
         script = re.sub(
-            r"\\bINTEGER\\s+PRIMARY\\s+KEY\\s+AUTOINCREMENT\\b",
+            r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b",
             "BIGSERIAL PRIMARY KEY", script, flags=re.IGNORECASE,
         )
         for statement in script.split(";"):
