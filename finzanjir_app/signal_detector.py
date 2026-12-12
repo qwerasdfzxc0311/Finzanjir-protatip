@@ -113,8 +113,8 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-001 — the source describes an amount 5–10 times above the baseline.
     baseline = _number(history.get("average_amount"))
-    if amount is None or baseline is None:
-        results.append(_result("SIG-001", "NOT_EVALUATED_MISSING_DATA", "Current amount and positive historical average are required."))
+    if amount is None or baseline is None or history.get("baseline_history_complete") is not True:
+        results.append(_result("SIG-001", "NOT_EVALUATED_MISSING_DATA", "Current amount, positive historical average and complete baseline history are required."))
     else:
         ratio = amount / baseline
         results.append(_result(
@@ -132,34 +132,35 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     if not _is_ref(card_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-002", "NOT_EVALUATED_MISSING_DATA", "Card reference and complete recent transaction history are required."))
     else:
-        times = [occurred_at]
-        for item in recent:
-            if isinstance(item, dict) and item.get("card_ref") == card_ref:
-                t = _ts(item.get("occurred_at"))
-                if t is not None:
-                    times.append(t)
-        count = sum(1 for t in times if 0 <= (occurred_at - t).total_seconds() <= 60)
-        results.append(_result("SIG-002", "DETECTED_CANDIDATE" if count >= 3 else "NOT_DETECTED",
-                               f"{count} matching card events in the preceding 60 seconds; source threshold is 3+.",
-                               observed_count=count, window_seconds=60))
+        matching = [item for item in recent if isinstance(item, dict) and item.get("card_ref") == card_ref]
+        invalid_time = any(_ts(item.get("occurred_at")) is None for item in matching)
+        if invalid_time:
+            results.append(_result("SIG-002", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "A matching card-history event has a missing or invalid timestamp."))
+        else:
+            times = [occurred_at] + [_ts(item.get("occurred_at")) for item in matching]
+            count = sum(1 for t in times if 0 <= (occurred_at - t).total_seconds() <= 60)
+            results.append(_result("SIG-002", "DETECTED_CANDIDATE" if count >= 3 else "NOT_DETECTED",
+                                   f"{count} matching card events in the preceding 60 seconds; source threshold is 3+.",
+                                   observed_count=count, window_seconds=60))
 
     # SIG-003 — incoming funds followed by outgoing transfer in 1–2 minutes.
     if event_type != "outgoing" or not _is_ref(sender_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-003", "NOT_EVALUATED_MISSING_DATA", "Outgoing event, sender account and complete transaction history are required."))
     else:
-        gaps = []
-        for item in recent:
-            if not isinstance(item, dict) or item.get("event_type") != "incoming":
-                continue
-            incoming_account = item.get("recipient_account_ref")
-            t = _ts(item.get("occurred_at"))
-            if incoming_account == sender_ref and t is not None:
-                seconds = (occurred_at - t).total_seconds()
+        incoming_matches = [item for item in recent if isinstance(item, dict)
+                            and item.get("event_type") == "incoming"
+                            and item.get("recipient_account_ref") == sender_ref]
+        if any(_ts(item.get("occurred_at")) is None for item in incoming_matches):
+            results.append(_result("SIG-003", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "A matching incoming event has a missing or invalid timestamp."))
+        else:
+            gaps = []
+            for item in incoming_matches:
+                seconds = (occurred_at - _ts(item.get("occurred_at"))).total_seconds()
                 if 60 <= seconds <= 120:
                     gaps.append(int(seconds))
-        results.append(_result("SIG-003", "DETECTED_CANDIDATE" if gaps else "NOT_DETECTED",
-                               "Incoming funds were followed by an outgoing event within the source 1–2 minute example window." if gaps else "No matching incoming-to-outgoing event was found in the supplied synthetic history.",
-                               matching_gaps_seconds=gaps, source_scope="base_signal"))
+            results.append(_result("SIG-003", "DETECTED_CANDIDATE" if gaps else "NOT_DETECTED",
+                                   "Incoming funds were followed by an outgoing event within the source 1–2 minute example window." if gaps else "No matching incoming-to-outgoing event was found in the supplied synthetic history.",
+                                   matching_gaps_seconds=gaps, source_scope="base_signal"))
 
     # SIG-004 — first-time recipient.
     prior_recipients = _refs(history.get("prior_recipient_refs"))
@@ -175,17 +176,22 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
     if limit is None or amount is None or event_type != "outgoing" or not _is_ref(sender_ref) or history.get("transaction_history_complete") is not True:
         results.append(_result("SIG-005", "NOT_EVALUATED_MISSING_DATA", "Outgoing amount, transaction limit, sender and complete transaction history are required."))
     else:
-        count = 1 if amount < limit else 0
-        for item in recent:
-            if not isinstance(item, dict) or item.get("event_type") != "outgoing" or item.get("sender_account_ref") != sender_ref:
-                continue
-            t = _ts(item.get("occurred_at"))
-            a = _number(item.get("amount"))
-            if t is not None and a is not None and 0 <= (occurred_at - t).total_seconds() <= 3600 and a < limit:
-                count += 1
-        results.append(_result("SIG-005", "DETECTED_CANDIDATE" if count >= 3 else "NOT_DETECTED",
-                               "Three or more below-limit outgoing transfers in one hour; this exact count/window comes from a small-signal example.",
-                               observed_count=count, source_scope="small_signal_example_not_calibrated"))
+        outgoing_matches = [item for item in recent if isinstance(item, dict)
+                            and item.get("event_type") == "outgoing"
+                            and item.get("sender_account_ref") == sender_ref]
+        if any(_ts(item.get("occurred_at")) is None or _number(item.get("amount")) is None
+               for item in outgoing_matches):
+            results.append(_result("SIG-005", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "A matching outgoing event has a missing/invalid timestamp or amount."))
+        else:
+            count = 1 if amount < limit else 0
+            for item in outgoing_matches:
+                t = _ts(item.get("occurred_at"))
+                a = _number(item.get("amount"))
+                if 0 <= (occurred_at - t).total_seconds() <= 3600 and a < limit:
+                    count += 1
+            results.append(_result("SIG-005", "DETECTED_CANDIDATE" if count >= 3 else "NOT_DETECTED",
+                                   "Three or more below-limit outgoing transfers in one hour; this exact count/window comes from a small-signal example.",
+                                   observed_count=count, source_scope="small_signal_example_not_calibrated"))
 
     # SIG-006 — device absent from complete known-device history.
     known_devices = _refs(history.get("known_device_refs"))
