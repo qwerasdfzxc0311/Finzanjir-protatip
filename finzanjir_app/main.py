@@ -8,7 +8,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph
+from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity
 from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
@@ -232,6 +232,19 @@ def research_hypotheses() -> dict[str, Any]:
         ],
         "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
     }
+
+
+@app.get("/api/cross-match")
+def cross_match(
+    entity_type: Literal[
+        "person_reference", "card_reference", "account_reference", "phone_reference",
+        "device_reference", "ip_network_reference", "transaction_reference",
+        "recipient_reference", "session_reference"
+    ],
+    entity_ref: str = Query(min_length=7, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$"),
+    tenant: str = Depends(tenant_id),
+) -> dict[str, Any]:
+    return cross_match_entity(tenant, entity_type, entity_ref)
 
 
 class GraphEdgeRequest(BaseModel):
