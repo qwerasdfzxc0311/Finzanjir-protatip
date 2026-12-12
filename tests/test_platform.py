@@ -749,3 +749,49 @@ def test_signal_detector_does_not_hide_invalid_matching_history_as_no_signal(cli
     assert response.status_code == 200
     sig2 = next(x for x in response.json()["signals"] if x["signal_id"] == "SIG-002")
     assert sig2["status"] == "NOT_EVALUATED_DATA_QUALITY_ISSUE"
+
+
+def test_synthetic_signal_event_ingestion_is_idempotent_and_audited(client):
+    payload = {
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-IDEMPOTENT-01",
+            "occurred_at": "2026-12-12T10:00:00Z",
+        },
+        "history": {},
+    }
+    first = client.post("/api/signal-events", json=payload)
+    assert first.status_code == 200
+    assert first.json()["replayed"] is False
+    assert first.json()["detector_version"] == "sig-shadow-v1.0.0"
+
+    replay = client.post("/api/signal-events", json=payload)
+    assert replay.status_code == 200
+    assert replay.json()["replayed"] is True
+    assert replay.json()["event_ref"] == first.json()["event_ref"]
+
+    fetched = client.get("/api/signal-events/SYN-EVENT-IDEMPOTENT-01")
+    assert fetched.status_code == 200
+    assert fetched.json()["detection"]["risk_score"] is None
+    listed = client.get("/api/signal-events").json()
+    assert any(x["event_ref"] == "SYN-EVENT-IDEMPOTENT-01" for x in listed["events"])
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+    changed = {
+        **payload,
+        "event": {**payload["event"], "amount": 500},
+    }
+    conflict = client.post("/api/signal-events", json=changed)
+    assert conflict.status_code == 409
+
+
+def test_signal_event_ingestion_rejects_non_synthetic_payload(client):
+    response = client.post("/api/signal-events", json={
+        "synthetic": False,
+        "event": {
+            "transaction_ref": "SYN-EVENT-NON-SYNTHETIC",
+            "occurred_at": "2026-12-12T10:00:00Z",
+        },
+        "history": {},
+    })
+    assert response.status_code == 400
