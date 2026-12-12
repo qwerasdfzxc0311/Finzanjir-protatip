@@ -109,7 +109,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                 if value is not None and not _is_ref(value):
                     raise ValueError(f"history.{list_name}.{field} must use a SYN- reference")
 
-    recent_history_valid = recent_is_list and all(
+    recent_history_valid = recent_history_present and recent_is_list and all(
         isinstance(item, dict)
         and _is_ref(item.get("event_ref"))
         and _ts(item.get("occurred_at")) is not None
@@ -120,20 +120,23 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
         ))
         for item in recent
     )
+    device_card_links_present = "device_card_links" in history
     device_card_links = history.get("device_card_links", [])
-    device_card_links_valid = isinstance(device_card_links, list) and all(
+    device_card_links_valid = device_card_links_present and isinstance(device_card_links, list) and all(
         isinstance(item, dict) and _is_ref(item.get("device_ref")) and _is_ref(item.get("card_ref"))
         for item in device_card_links
     )
+    shared_attribute_links_present = "shared_attribute_links" in history
     shared_attribute_links = history.get("shared_attribute_links", [])
-    shared_attribute_links_valid = isinstance(shared_attribute_links, list) and all(
+    shared_attribute_links_valid = shared_attribute_links_present and isinstance(shared_attribute_links, list) and all(
         isinstance(item, dict)
         and item.get("attribute_type") in {"phone", "device"}
         and _is_ref(item.get("attribute_ref")) and _is_ref(item.get("account_ref"))
         for item in shared_attribute_links
     )
+    transfer_edges_present = "transfer_edges" in history
     transfer_edges = history.get("transfer_edges", [])
-    transfer_edges_valid = isinstance(transfer_edges, list) and all(
+    transfer_edges_valid = transfer_edges_present and isinstance(transfer_edges, list) and all(
         isinstance(item, dict) and _is_ref(item.get("sender_ref")) and _is_ref(item.get("recipient_ref"))
         for item in transfer_edges
     )
@@ -155,6 +158,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
         ))
 
     # SIG-002 — 3 or more card transactions within one minute.
+    recent_history_present = "recent_transactions" in history
     recent_raw = history.get("recent_transactions", [])
     recent_is_list = isinstance(recent_raw, list)
     recent = recent_raw if recent_is_list else []
@@ -196,8 +200,9 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                                    matching_gaps_seconds=gaps, source_scope="base_signal"))
 
     # SIG-004 — first-time recipient.
+    prior_recipients_present = "prior_recipient_refs" in history
     prior_recipients = _refs(history.get("prior_recipient_refs"))
-    if not _is_ref(recipient_ref) or history.get("recipient_history_complete") is not True:
+    if not _is_ref(recipient_ref) or not prior_recipients_present or history.get("recipient_history_complete") is not True:
         results.append(_result("SIG-004", "NOT_EVALUATED_MISSING_DATA", "Recipient reference and complete recipient history are required."))
     else:
         detected = recipient_ref not in prior_recipients
@@ -229,8 +234,9 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                                    observed_count=count, source_scope="small_signal_example_not_calibrated"))
 
     # SIG-006 — device absent from complete known-device history.
+    known_devices_present = "known_device_refs" in history
     known_devices = _refs(history.get("known_device_refs"))
-    if not _is_ref(device_ref) or history.get("device_history_complete") is not True:
+    if not _is_ref(device_ref) or not known_devices_present or history.get("device_history_complete") is not True:
         results.append(_result("SIG-006", "NOT_EVALUATED_MISSING_DATA", "Device reference and complete known-device history are required."))
     else:
         detected = device_ref not in known_devices
@@ -246,7 +252,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-008 — one device associated with 3+ distinct cards.
     links = history.get("device_card_links", [])
-    if not _is_ref(device_ref) or not _is_ref(card_ref) or history.get("device_card_history_complete") is not True or not isinstance(links, list):
+    if not _is_ref(device_ref) or not _is_ref(card_ref) or not device_card_links_present or history.get("device_card_history_complete") is not True or not isinstance(links, list):
         results.append(_result("SIG-008", "NOT_EVALUATED_MISSING_DATA", "Device/card references and complete device-card history are required."))
     elif not device_card_links_valid:
         results.append(_result("SIG-008", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Device-card history contains missing or invalid references."))
@@ -300,8 +306,9 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
                                gap_seconds=round(gap, 1), source_scope="base_signal_plus_small_signal_window"))
 
     # SIG-013 — only a synthetic test receiver list is allowed in this endpoint.
+    blacklist_present = "receiver_blacklist_refs" in history
     blacklist = _refs(history.get("receiver_blacklist_refs"))
-    if not _is_ref(recipient_ref) or history.get("receiver_list_source") != "synthetic_test_fixture":
+    if not _is_ref(recipient_ref) or not blacklist_present or history.get("receiver_list_source") != "synthetic_test_fixture":
         results.append(_result("SIG-013", "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED", "Requires an authorised receiver list and legal/source governance; only synthetic test lists are accepted here."))
     else:
         detected = recipient_ref in blacklist
@@ -310,7 +317,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-014 — shared phone/device attribute across 2+ account references.
     shared_links = history.get("shared_attribute_links", [])
-    if not _is_ref(account_ref) or not isinstance(shared_links, list) or history.get("shared_attribute_history_complete") is not True:
+    if not _is_ref(account_ref) or not shared_attribute_links_present or not isinstance(shared_links, list) or history.get("shared_attribute_history_complete") is not True:
         results.append(_result("SIG-014", "NOT_EVALUATED_MISSING_DATA", "Account reference and complete shared-attribute history are required."))
     elif not shared_attribute_links_valid:
         results.append(_result("SIG-014", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Shared-attribute history contains missing or invalid fields."))
@@ -328,7 +335,7 @@ def detect_synthetic_signals(payload: dict[str, Any]) -> dict[str, Any]:
 
     # SIG-015 — exact directed 3-edge cycle A→B→C→A.
     edges = history.get("transfer_edges", [])
-    if not isinstance(edges, list) or history.get("transfer_history_complete") is not True or not _is_ref(sender_ref) or not _is_ref(recipient_ref):
+    if not transfer_edges_present or not isinstance(edges, list) or history.get("transfer_history_complete") is not True or not _is_ref(sender_ref) or not _is_ref(recipient_ref):
         results.append(_result("SIG-015", "NOT_EVALUATED_MISSING_DATA", "Current sender/recipient and complete transfer-edge history are required."))
     elif not transfer_edges_valid:
         results.append(_result("SIG-015", "NOT_EVALUATED_DATA_QUALITY_ISSUE", "Transfer-edge history contains missing or invalid references."))
