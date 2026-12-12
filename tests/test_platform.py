@@ -612,3 +612,32 @@ def test_layer_requirements_registry_contains_24_unapproved_source_requirements(
     assert req14.status_code == 200
     assert req14.json()["prototype_coverage"] == "blocked_pending_bank_authorisation"
     assert client.get("/api/requirements/REQ-999").status_code == 404
+
+
+def test_source_signal_combinations_run_in_shadow_without_scoring_or_case_creation(client):
+    response = client.post("/api/signals/shadow-evaluate", json={
+        "synthetic": True,
+        "signal_ids": ["SIG-006", "SIG-001", "SIG-004"],
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "shadow_scenario_matching_only"
+    assert body["matched_rules"][0]["rule_id"] == "EXAMPLE-01"
+    assert body["matched_rules"][0]["example_score"] == 85
+    assert body["matched_rules"][0]["band_reconciliation_status"] == "conflict_with_project_thresholds"
+    assert body["risk_score_effect"] is False
+    assert body["case_creation"] is False
+    assert body["formal_rules_active"] is False
+
+    only_speed = client.post("/api/signals/shadow-evaluate", json={
+        "synthetic": True, "signal_ids": ["SIG-002"],
+    }).json()
+    assert only_speed["matched_rules"][0]["rule_id"] == "EXAMPLE-02"
+
+    extra_signal = client.post("/api/signals/shadow-evaluate", json={
+        "synthetic": True, "signal_ids": ["SIG-002", "SIG-001"],
+    }).json()
+    assert all(x["rule_id"] != "EXAMPLE-02" for x in extra_signal["matched_rules"])
+    assert client.post("/api/signals/shadow-evaluate", json={
+        "synthetic": True, "signal_ids": ["SIG-999"],
+    }).status_code == 422
