@@ -1,9 +1,11 @@
 import pytest
+import sqlite3
 from fastapi.testclient import TestClient
 
 from finzanjir_app.main import app, startup
 
 from finzanjir_app.store import PostgresConnection, storage_backend
+import finzanjir_app.research_validation as research_validation
 
 HEADERS = {"X-Tenant-ID": "test-bank"}
 
@@ -920,3 +922,23 @@ def test_travel_and_network_signals_require_pseudonymous_ip_geo_refs(client):
     signals = {x["signal_id"]: x for x in response.json()["signals"]}
     assert signals["SIG-007"]["status"] == "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED"
     assert signals["SIG-009"]["status"] == "NOT_EVALUATED_APPROVED_SOURCE_REQUIRED"
+
+
+def test_research_validation_migrates_legacy_table_with_source_reference(monkeypatch):
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute(
+        "CREATE TABLE research_validations (validation_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, created_at TEXT NOT NULL)"
+    )
+    db.execute(
+        "INSERT INTO research_validations(validation_id,tenant_id,created_at) VALUES(?,?,?)",
+        ("VAL-LEGACY-001", "demo-bank", "2026-01-01T00:00:00+00:00"),
+    )
+    monkeypatch.setattr(research_validation, "connect", lambda: db)
+    monkeypatch.setattr(research_validation, "storage_backend", lambda: "sqlite")
+    research_validation.init_validation_store()
+    migrated = db.execute(
+        "SELECT source_ref FROM research_validations WHERE validation_id=?",
+        ("VAL-LEGACY-001",),
+    ).fetchone()
+    assert migrated["source_ref"] == "SYN-SOURCE-UNSPECIFIED"
