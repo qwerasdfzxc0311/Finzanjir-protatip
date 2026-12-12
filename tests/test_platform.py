@@ -359,3 +359,23 @@ def test_demo_api_rejects_non_synthetic_reference_identifiers(client):
         },
     })
     assert response.status_code == 422
+
+
+def test_case_evidence_requires_synthetic_reference_prefix(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-EVIDENCE-PREFIX-01",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    response = client.post(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS, json={
+        "evidence_ref": "REAL-EVIDENCE-001",
+        "source_type": "synthetic_device",
+        "observed_at": "2026-12-12T10:00:00Z",
+        "reliability": 50,
+        "description": "Evidence reference prefix validation",
+        "limitations": "Synthetic test only; no source verification",
+    })
+    assert response.status_code == 422
