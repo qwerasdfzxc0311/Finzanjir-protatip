@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity
+from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal
 from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
@@ -231,6 +231,80 @@ def research_hypotheses() -> dict[str, Any]:
             "versioning_and_monitoring",
         ],
         "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
+    }
+
+
+class AppealRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    request_ref: str = Field(min_length=5, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$")
+    issue_type: Literal[
+        "incorrect_identity_link", "missing_context", "incorrect_timestamp",
+        "incorrect_evidence_reference", "other"
+    ]
+    message: str = Field(min_length=10, max_length=1200)
+    requested_correction: str = Field(min_length=5, max_length=800)
+
+
+class AppealResolutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    resolution: Literal[
+        "CORRECTION_ACCEPTED_FOR_PROCESSING",
+        "NO_CHANGE_REQUIRED",
+        "MORE_INFORMATION_REQUIRED",
+    ]
+    reviewer_role: str = Field(min_length=3, max_length=100)
+    reviewer_note: str = Field(min_length=10, max_length=1000)
+
+
+@app.post("/api/cases/{case_id}/appeals", dependencies=[Depends(write_guard)])
+def create_appeal(
+    case_id: str, request: AppealRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic appeal records are accepted.")
+    try:
+        result = create_case_appeal(
+            tenant, case_id, request.model_dump(exclude={"synthetic"}),
+            actor="demo-citizen-appeal",
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return result
+
+
+@app.get("/api/cases/{case_id}/appeals")
+def get_case_appeals(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = list_case_appeals(tenant, case_id)
+    if result is None:
+        raise HTTPException(404, "Case not found in this tenant.")
+    return {"case_id": case_id, "appeals": result, "data_mode": "synthetic"}
+
+
+@app.post("/api/appeals/{appeal_id}/review", dependencies=[Depends(write_guard)])
+def review_appeal(
+    appeal_id: str, request: AppealResolutionRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    try:
+        result = resolve_case_appeal(
+            tenant, appeal_id,
+            resolution=request.resolution,
+            reviewer_role=request.reviewer_role,
+            reviewer_note=request.reviewer_note,
+            actor="demo-appeal-reviewer",
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Appeal not found in this tenant.")
+    return {
+        "appeal": result,
+        "authority_boundary": (
+            "This is a synthetic review record only. It does not alter source evidence, "
+            "bank records, a transaction or a legal finding."
+        ),
     }
 
 
