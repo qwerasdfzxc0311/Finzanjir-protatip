@@ -431,3 +431,63 @@ def test_cross_match_returns_only_explicit_exact_reference_links(client):
     assert body["risk_score_effect"] is False
     assert body["cross_tenant_search"] is False
     assert all(x["source_authentication"] == "not_verified" for x in body["matches"])
+
+
+def test_synthetic_appeal_lifecycle_is_audited_without_mutating_evidence(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-APPEAL-01",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    case_id = created["case_id"]
+    appeal = client.post(f"/api/cases/{case_id}/appeals", headers=HEADERS, json={
+        "synthetic": True,
+        "request_ref": "SYN-APPEAL-001",
+        "issue_type": "missing_context",
+        "message": "Synthetic test request says a lawful shared-device explanation was not considered.",
+        "requested_correction": "Add the alternative explanation to the review record.",
+    })
+    assert appeal.status_code == 200
+    appeal_id = appeal.json()["appeal_id"]
+    assert appeal.json()["status"] == "RECEIVED"
+    assert appeal.json()["correction_applied"] is False
+
+    listed = client.get(f"/api/cases/{case_id}/appeals", headers=HEADERS).json()
+    assert len(listed["appeals"]) == 1
+    reviewed = client.post(f"/api/appeals/{appeal_id}/review", headers=HEADERS, json={
+        "resolution": "CORRECTION_ACCEPTED_FOR_PROCESSING",
+        "reviewer_role": "demo-reviewer",
+        "reviewer_note": "The synthetic review note should be amended in a separate controlled step.",
+    })
+    assert reviewed.status_code == 200
+    assert reviewed.json()["appeal"]["status"] == "RESOLVED"
+    assert reviewed.json()["appeal"]["correction_applied"] is False
+    assert "does not alter source evidence" in reviewed.json()["authority_boundary"]
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+
+def test_appeal_requires_synthetic_mode_and_duplicate_request_ref_is_rejected(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-APPEAL-02",
+        "synthetic": True,
+        "features": {
+            "amount_deviation": True, "new_device": True,
+            "new_recipient": True, "rapid_outflow": True,
+        },
+    }).json()["case"]
+    payload = {
+        "synthetic": True,
+        "request_ref": "SYN-APPEAL-DUP-01",
+        "issue_type": "other",
+        "message": "Synthetic appeal test for duplicate request identifier handling.",
+        "requested_correction": "Please check this synthetic request.",
+    }
+    assert client.post(f"/api/cases/{created['case_id']}/appeals", headers=HEADERS,
+                       json={**payload, "synthetic": False}).status_code == 400
+    assert client.post(f"/api/cases/{created['case_id']}/appeals", headers=HEADERS,
+                       json=payload).status_code == 200
+    assert client.post(f"/api/cases/{created['case_id']}/appeals", headers=HEADERS,
+                       json=payload).status_code == 422
