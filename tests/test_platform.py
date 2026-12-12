@@ -379,3 +379,55 @@ def test_case_evidence_requires_synthetic_reference_prefix(client):
         "limitations": "Synthetic test only; no source verification",
     })
     assert response.status_code == 422
+
+
+def test_cross_match_returns_only_explicit_exact_reference_links(client):
+    case_ids = []
+    for index in (1, 2):
+        created = client.post("/api/demo/run", headers=HEADERS, json={
+            "transaction_ref": f"TEST-CROSS-MATCH-{index:02d}",
+            "synthetic": True,
+            "features": {
+                "amount_deviation": True, "new_device": True,
+                "new_recipient": True, "rapid_outflow": True,
+            },
+        }).json()["case"]
+        case_id = created["case_id"]
+        case_ids.append(case_id)
+        evidence_ref = f"SYN-CROSS-MATCH-EVD-{index:02d}"
+        evidence = client.post(f"/api/cases/{case_id}/evidence", headers=HEADERS, json={
+            "evidence_ref": evidence_ref,
+            "source_type": "synthetic_device",
+            "observed_at": "2026-12-12T10:00:00Z",
+            "reliability": 50,
+            "description": "Synthetic exact-reference cross-match test evidence",
+            "limitations": "Synthetic only; source authentication not verified",
+        })
+        assert evidence.status_code == 200
+        edge = client.post(f"/api/cases/{case_id}/graph/edges", headers=HEADERS, json={
+            "synthetic": True,
+            "source_entity_type": "card_reference",
+            "source_entity_ref": f"SYN-CARD-CROSS-{index:02d}",
+            "relationship_type": "uses",
+            "target_entity_type": "device_reference",
+            "target_entity_ref": "SYN-DEVICE-CROSS-SHARED",
+            "evidence_ref": evidence_ref,
+            "observed_at": "2026-12-12T10:00:00Z",
+            "limitations": "A shared synthetic device reference is not proof of common control",
+        })
+        assert edge.status_code == 200
+
+    response = client.get(
+        "/api/cross-match",
+        params={"entity_type": "device_reference", "entity_ref": "SYN-DEVICE-CROSS-SHARED"},
+        headers=HEADERS,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["match_basis"] == "exact_reference_match"
+    assert body["match_count"] == 2
+    assert {x["case_id"] for x in body["matches"]} == set(case_ids)
+    assert body["finding"] is False
+    assert body["risk_score_effect"] is False
+    assert body["cross_tenant_search"] is False
+    assert all(x["source_authentication"] == "not_verified" for x in body["matches"])
