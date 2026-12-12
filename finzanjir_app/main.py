@@ -16,6 +16,7 @@ from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence
+from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -26,6 +27,7 @@ app = FastAPI(
 @app.on_event("startup")
 def startup() -> None:
     init_db()
+    init_validation_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -194,6 +196,60 @@ def research_hypotheses() -> dict[str, Any]:
         ],
         "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
     }
+
+
+class ResearchValidationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    hypothesis_id: Literal["HYP-ATMOS-001", "HYP-SINBAD-001"]
+    source_description: str = Field(min_length=10, max_length=1000)
+    collection_method: str = Field(min_length=10, max_length=1000)
+    sample_definition: str = Field(min_length=10, max_length=1000)
+    period_start: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    period_end: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    alternative_explanations: list[str] = Field(min_length=1, max_length=20)
+    lawful_basis_assessment: str = Field(min_length=10, max_length=1500)
+    minimised_fields: list[str] = Field(min_length=1, max_length=30)
+    repeatability_result: str = Field(min_length=10, max_length=1000)
+    data_quality_result: str = Field(min_length=10, max_length=1000)
+    false_positive_analysis: str = Field(min_length=10, max_length=1500)
+    false_negative_analysis: str = Field(min_length=10, max_length=1500)
+    privacy_security_review: str = Field(min_length=10, max_length=1500)
+    reviewer_role: str = Field(min_length=3, max_length=100)
+    decision: Literal[
+        "MORE_EVIDENCE_REQUIRED", "LIMITED_PURPOSE_ONLY", "REJECTED",
+        "OBSOLETE", "ACCEPTED_PENDING_RULE_RELEASE"
+    ]
+    version: str = Field(min_length=1, max_length=40)
+    actor: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+
+@app.get("/api/research/validations")
+def research_validation_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {
+        "records": list_validations(tenant),
+        "risk_engine_enabled": False,
+        "data_mode": "synthetic",
+    }
+
+
+@app.post("/api/research/validations", dependencies=[Depends(write_guard)])
+def research_validation_create(
+    request: ResearchValidationRequest, tenant: str = Depends(tenant_id)
+) -> dict[str, Any]:
+    # The current service has no RBAC, verified source authentication or approved
+    # bank data contract. Do not allow this demo workflow to accept production writes.
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() != "demo":
+        raise HTTPException(503, "Research validation writes are disabled until RBAC and source governance are implemented.")
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only synthetic validation metadata is accepted.")
+    try:
+        result = create_validation(
+            tenant, request.model_dump(exclude={"synthetic", "actor"}), request.actor
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return result
 
 
 @app.get("/api/rules")
