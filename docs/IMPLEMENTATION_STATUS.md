@@ -18,6 +18,7 @@ Updated: 2026-12-12
 | Tenant-scoped reads/writes | Prototype-level | `X-Tenant-ID` filter; not production isolation |
 | Research hypothesis validation | Synthetic-only validation record workflow; never activates scoring | `finzanjir_app/research_validation.py`, `/api/research/validations` |
 | 16-layer readiness view | Status declared, not certified | `GET /api/readiness` |
+| 16-layer requirements register | 24 source requirements and test methods; all source statuses remain proposed/unapproved | `finzanjir_app/requirements_registry.py`, `/api/requirements` |
 | Live bank API | Disabled | No credentials or connector |
 | Cross-bank exchange | Disabled | No data-sharing contract |
 | Transaction block/freeze/reversal | Not supported | No bank action endpoint |
