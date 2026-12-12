@@ -23,6 +23,7 @@ from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
 from .signal_detector import detect_synthetic_signals
+from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -37,6 +38,7 @@ def startup() -> None:
             raise RuntimeError("Production mode requires a configured PostgreSQL DATABASE_URL; SQLite is not an acceptable production store.")
     init_db()
     init_validation_store()
+    init_governance_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -745,3 +747,113 @@ def audit_verify(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return verify_audit(tenant)
 
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+
+# L10 — Privacy & Data Lifecycle. These are synthetic governance records only.
+class RetentionPolicyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    category: Literal["synthetic_case_metadata","synthetic_evidence_metadata","synthetic_signal_event_metadata","synthetic_appeal_metadata","synthetic_research_metadata"]
+    purpose: str = Field(min_length=10,max_length=500)
+    lawful_basis_status: Literal["NOT_ASSESSED","LEGAL_REVIEW_REQUIRED","ASSESSED_FOR_DEMO_ONLY"]
+    retention_days: int = Field(ge=1,le=36500)
+    trigger_event: Literal["record_created","case_closed","purpose_ended","incident_closed"]
+    policy_version: str = Field(min_length=1,max_length=40)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+class PrivacyDispositionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    category: Literal["synthetic_case_metadata","synthetic_evidence_metadata","synthetic_signal_event_metadata","synthetic_appeal_metadata","synthetic_research_metadata"]
+    subject_ref: str = Field(min_length=7,max_length=100,pattern=r"^SYN-[A-Za-z0-9._:-]+$")
+    action: Literal["REVIEW_RETENTION","ARCHIVE_REQUEST","DELETE_REQUEST"]
+    reason: str = Field(min_length=10,max_length=1000)
+    policy_ref: str | None = Field(default=None,min_length=8,max_length=80,pattern=r"^POL-[A-F0-9]+$")
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+class PrivacyDispositionReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["APPROVED_FOR_MANUAL_EXECUTION_REVIEW","REJECTED","MORE_INFORMATION_REQUIRED"]
+    reviewer_role: str = Field(min_length=3,max_length=100)
+    review_note: str = Field(min_length=10,max_length=1000)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+@app.get("/api/privacy/retention-policies")
+def privacy_retention_policy_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"policies":list_retention_policies(tenant),"enforcement_enabled":False,"data_mode":"synthetic"}
+
+@app.post("/api/privacy/retention-policies",dependencies=[Depends(write_guard)])
+def privacy_retention_policy_create(request: RetentionPolicyRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic privacy policies are accepted.")
+    try: return upsert_retention_policy(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+
+@app.get("/api/privacy/disposition-requests")
+def privacy_disposition_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"requests":list_disposition_requests(tenant),"physical_deletion_enabled":False,"archive_execution_enabled":False}
+
+@app.post("/api/privacy/disposition-requests",dependencies=[Depends(write_guard)])
+def privacy_disposition_create(request: PrivacyDispositionRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic disposition requests are accepted.")
+    try: return create_disposition_request(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+@app.post("/api/privacy/disposition-requests/{request_id}/review",dependencies=[Depends(write_guard)])
+def privacy_disposition_review(request_id: str,request: PrivacyDispositionReview,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    try:
+        result=review_disposition_request(tenant,request_id,decision=request.decision,
+          reviewer_role=request.reviewer_role,review_note=request.review_note,actor=request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Privacy disposition request not found in this tenant.")
+    return result
+
+# L11 — Security Incident Response. Workflow records recommendations; it never
+# isolates infrastructure, revokes credentials, notifies authorities or acts on bank systems.
+class SecurityIncidentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    incident_type: Literal["SUSPECTED_UNAUTHORISED_ACCESS","DATA_EXPOSURE_SUSPECTED","CREDENTIAL_COMPROMISE_SUSPECTED","INTEGRITY_ANOMALY","SERVICE_AVAILABILITY","OTHER"]
+    severity: Literal["LOW","MEDIUM","HIGH","CRITICAL"]
+    summary: str = Field(min_length=10,max_length=1200)
+    affected_service: str = Field(min_length=2,max_length=120)
+    detected_at: str = Field(min_length=20,max_length=40)
+    reported_by: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+    @field_validator("detected_at")
+    @classmethod
+    def incident_time_is_timezone_aware(cls,value: str) -> str:
+        try: parsed=datetime.fromisoformat(value.replace("Z","+00:00"))
+        except ValueError as exc: raise ValueError("detected_at must be ISO-8601") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None: raise ValueError("detected_at must include timezone")
+        return value
+
+class SecurityIncidentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["TRIAGED","CONTAINMENT_RECOMMENDED","MONITORING","CLOSED"]
+    owner_role: str = Field(min_length=3,max_length=100)
+    update_note: str = Field(min_length=10,max_length=1200)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:@ -]+$")
+
+@app.get("/api/security/incidents")
+def security_incident_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"incidents":list_security_incidents(tenant),"automatic_containment":False,
+            "credential_revocation":False,"bank_action":False,"data_mode":"synthetic"}
+
+@app.post("/api/security/incidents",dependencies=[Depends(write_guard)])
+def security_incident_create(request: SecurityIncidentRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic incident records are accepted.")
+    return create_security_incident(tenant,request.model_dump(exclude={"synthetic"}),actor="demo-incident-reporter")
+
+@app.get("/api/security/incidents/{incident_id}")
+def security_incident_detail(incident_id: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result=get_security_incident(tenant,incident_id)
+    if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
+    return result
+
+@app.post("/api/security/incidents/{incident_id}/updates",dependencies=[Depends(write_guard)])
+def security_incident_update(incident_id: str,request: SecurityIncidentUpdate,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    try:
+        result=update_security_incident(tenant,incident_id,status=request.status,
+          owner_role=request.owner_role,update_note=request.update_note,actor=request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
+    return result
