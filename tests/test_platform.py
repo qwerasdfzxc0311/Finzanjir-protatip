@@ -987,7 +987,7 @@ def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
     assert rows["REQ-014"]["coverage"] == "blocked"
     assert rows["REQ-024"]["coverage"] == "gap_no_direct_test"
     assert body["requirements_without_direct_test"] == [
-        "REQ-012", "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
+        "REQ-015", "REQ-020", "REQ-021", "REQ-023", "REQ-024"
     ]
 
 
@@ -1304,3 +1304,8 @@ def test_knowledge_api_rejects_non_synthetic_and_personal_data(client):
         "conflicts":[],"version":"2","supersedes_entry_id":None,"actor":"demo-author",
     })
     assert pii.status_code == 422
+
+
+def test_readiness_reflects_l12_knowledge_governance(client):
+    layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
+    assert layers["L12"] == "versioned_synthetic_knowledge_review_and_unknown_answer_abstention_source_authentication_unverified"
