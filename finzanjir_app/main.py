@@ -60,11 +60,35 @@ def write_guard(tenant: str = Depends(tenant_id)) -> None:
         )
     return None
 
+class IndicatorEvidenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_ref: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
+    source_type: Literal[
+        "synthetic_transaction", "synthetic_device", "synthetic_session",
+        "synthetic_recipient", "synthetic_authentication"
+    ]
+    observed_at: str = Field(min_length=20, max_length=40)
+    declared_reliability: int | None = Field(default=None, strict=True, ge=0, le=100)
+    limitations: str = Field(min_length=5, max_length=500)
+
+    @field_validator("observed_at")
+    @classmethod
+    def require_timezone_aware_timestamp(cls, value: str) -> str:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("observed_at must be a valid ISO-8601 timestamp") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("observed_at must include a timezone")
+        return value
+
+
 class DemoRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     transaction_ref: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")
     synthetic: StrictBool
     features: dict[str, StrictBool] = Field(max_length=6)
+    indicator_evidence: dict[str, IndicatorEvidenceRequest] = Field(default_factory=dict, max_length=6)
     threshold: int = Field(default=61, ge=1, le=100)
 
 class HumanReviewRequest(BaseModel):
@@ -137,12 +161,17 @@ def run_demo(request: DemoRunRequest, tenant: str = Depends(tenant_id)) -> dict[
     if request.synthetic is not True:
         raise HTTPException(400, "Only explicitly synthetic scenarios are accepted.")
     try:
-        result = evaluate(request.features, threshold=request.threshold)
+        result = evaluate(
+            request.features, threshold=request.threshold,
+            evidence={key: value.model_dump(exclude_none=True)
+                      for key, value in request.indicator_evidence.items()},
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     payload = {
         "score": result.score, "band": result.band, "score_meaning": result.score_meaning,
         "indicators": result.indicators, "evidence_count": result.evidence_count,
+        "evidence_reference_count": result.evidence_reference_count,
         "independent_families": result.independent_families,
         "case_recommended": result.case_recommended, "rule_version": result.rule_version,
         "data_mode": result.data_mode,
