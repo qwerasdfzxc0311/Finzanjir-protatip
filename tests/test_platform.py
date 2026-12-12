@@ -663,6 +663,7 @@ def test_synthetic_event_detector_evaluates_all_15_source_signals_without_scorin
         },
         "history": {
             "average_amount": 100,
+            "baseline_history_complete": True,
             "transaction_limit": 2000,
             "transaction_history_complete": True,
             "recent_transactions": [
@@ -725,3 +726,26 @@ def test_synthetic_signal_detector_returns_not_evaluated_and_rejects_real_refs(c
         "history": {},
     })
     assert invalid.status_code == 422
+
+
+def test_signal_detector_does_not_hide_invalid_matching_history_as_no_signal(client):
+    response = client.post("/api/signals/detect-synthetic", json={
+        "synthetic": True,
+        "event": {
+            "transaction_ref": "SYN-EVENT-BAD-HISTORY",
+            "occurred_at": "2026-12-12T10:00:00Z",
+            "card_ref": "SYN-CARD-BAD-HISTORY",
+        },
+        "history": {
+            "transaction_history_complete": True,
+            "recent_transactions": [{
+                "event_ref": "SYN-RECENT-BAD-TIME",
+                "event_type": "outgoing",
+                "occurred_at": "not-a-time",
+                "card_ref": "SYN-CARD-BAD-HISTORY",
+            }],
+        },
+    })
+    assert response.status_code == 200
+    sig2 = next(x for x in response.json()["signals"] if x["signal_id"] == "SIG-002")
+    assert sig2["status"] == "NOT_EVALUATED_DATA_QUALITY_ISSUE"
