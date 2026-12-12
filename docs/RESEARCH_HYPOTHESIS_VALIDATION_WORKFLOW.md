@@ -7,8 +7,9 @@ The concept-derived validation sequence is: observation/source → provenance ch
 
 ## Implemented in this branch
 - Synthetic-only API to record a validation assessment for HYP-ATMOS-001 or HYP-SINBAD-001.
-- Required metadata: source description, collection method, sample definition, period, alternative explanations, lawful-use assessment, minimised fields, repeatability, data quality, FP/FN analysis, privacy/security review, reviewer role, decision and version.
-- Tenant-scoped storage and an audit-chain event for every record.
+- Required metadata: synthetic source reference, source description, collection method, sample definition, period, alternative explanations, lawful-use assessment, minimised fields, repeatability, data quality, FP/FN analysis, privacy/security review, reviewer role, decision and version.
+- Tenant-scoped storage and an audit-chain event for every record; source reference is persisted separately and included in the audit payload.
+- Backward-compatible database migration adds a synthetic placeholder reference to legacy records that predate the field.
 - Read endpoint for recorded validation assessments.
 - Dashboard form for entering and listing synthetic validation records.
 - Free-text metadata rejects email addresses, long numeric identifiers and explicit sensitive identifier field names.
