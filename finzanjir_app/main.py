@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .risk import evaluate
 from .quality import assess_quality
+from .research import list_research_hypotheses
 from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence
 
 app = FastAPI(
@@ -169,6 +170,31 @@ def data_quality_assess(request: QualityAssessmentRequest, tenant: str = Depends
                               request.required_fields, request.stale_after_hours)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+@app.get("/api/research/hypotheses")
+def research_hypotheses() -> dict[str, Any]:
+    # Research-only observations from concept chapter 10. These records are
+    # deliberately isolated from the active Risk Engine and cannot score cases.
+    return {
+        "status": "research_only",
+        "risk_engine_enabled": False,
+        "source": "FINZANJIR_KONSEPSIYA_V14.pdf, chapter 10, sections 10.2-10.7",
+        "hypotheses": list_research_hypotheses(),
+        "validation_gate": [
+            "source_and_collection_method",
+            "testable_hypothesis",
+            "alternative_explanations",
+            "lawful_basis_and_data_minimisation",
+            "sample_and_period",
+            "reproducible_method_and_data_quality",
+            "false_positive_false_negative_and_impact",
+            "privacy_security_and_legal_review",
+            "authorised_expert_decision",
+            "versioning_and_monitoring",
+        ],
+        "notice": "These are research prompts, not findings, partner integrations, accusations or active fraud indicators.",
+    }
+
 
 @app.get("/api/rules")
 def rules() -> dict[str, Any]:
