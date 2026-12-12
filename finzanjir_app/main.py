@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
+from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
 from .research_validation import init_validation_store, create_validation, list_validations
 
 app = FastAPI(
@@ -27,6 +27,9 @@ app = FastAPI(
 
 @app.on_event("startup")
 def startup() -> None:
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        if not (os.getenv("DATABASE_URL") or os.getenv("FINZANJIR_DATABASE_URL")):
+            raise RuntimeError("Production mode requires a configured PostgreSQL DATABASE_URL; SQLite is not an acceptable production store.")
     init_db()
     init_validation_store()
 
@@ -109,7 +112,17 @@ def dashboard() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "FINZANJIR", "data_mode": "synthetic", "auth_mode": os.getenv("FINZANJIR_AUTH_MODE", "demo"), "tenant_isolation": "server_pinned_demo_or_api_key"}
+    return {
+        "status": "ok", "service": "FINZANJIR", "data_mode": "synthetic",
+        "auth_mode": os.getenv("FINZANJIR_AUTH_MODE", "demo"),
+        "tenant_isolation": "server_pinned_demo_or_api_key",
+        "storage_backend": storage_backend(),
+        "storage_durability": (
+            "postgresql_configured_backup_restore_unverified"
+            if storage_backend() == "postgresql"
+            else "sqlite_local_only_ephemeral_on_render_free"
+        ),
+    }
 
 @app.get("/api/readiness")
 def readiness() -> dict[str, Any]:
