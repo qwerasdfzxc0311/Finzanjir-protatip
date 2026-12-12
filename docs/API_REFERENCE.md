@@ -6,6 +6,12 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 - `GET /api/health` — service status, data mode and authentication mode.
 - `GET /api/readiness` — current implementation status of all 16 architecture layers and production gates.
 - `GET /api/rules` — active transparent rule IDs, weights and calibration status.
+
+- `GET /api/research/validations` — list synthetic validation records for the current tenant.
+- `POST /api/research/validations` — record a synthetic-only validation assessment for the two chapter-10 research hypotheses. Requires source description, collection method, sample/period, alternative explanations, lawful-use assessment, minimised fields, repeatability/data-quality results, FP/FN analysis, privacy/security review, reviewer role, decision and version.
+
+Research validation decisions never activate Risk Engine rules. Even `ACCEPTED_PENDING_RULE_RELEASE` means only that the validation record is accepted for consideration; separate rule-governance approval, an approved validation dataset, release and monitoring remain necessary. Writes are disabled outside demo authentication until RBAC and source governance exist. No real bank/customer records may be submitted.
+
 - `GET /api/demo/scenarios` — built-in synthetic test scenarios.
 - `GET /api/cases` — cases visible in the current tenant.
 - `GET /api/cases/{case_id}/timeline` — case-scoped audit events.
