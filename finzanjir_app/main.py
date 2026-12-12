@@ -18,7 +18,7 @@ from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes
 from .research_validation import init_validation_store, create_validation, list_validations
-from .signal_registry import get_registry, get_signal
+from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 
 app = FastAPI(
@@ -369,6 +369,22 @@ def review_appeal(
             "bank records, a transaction or a legal finding."
         ),
     }
+
+
+class ShadowSignalScenarioRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    signal_ids: list[str] = Field(min_length=1, max_length=15)
+
+
+@app.post("/api/signals/shadow-evaluate")
+def shadow_evaluate_signals(request: ShadowSignalScenarioRequest) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic signal scenarios are accepted.")
+    try:
+        return match_illustrative_rules(request.signal_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/requirements")
