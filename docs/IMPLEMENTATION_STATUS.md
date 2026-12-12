@@ -8,7 +8,8 @@ Updated: 2026-12-12
 | Indicator provenance | Optional synthetic evidence references, timestamps and limitations; source authentication not verified | `finzanjir_app/risk.py`, `POST /api/demo/run` |
 | Explainable indicator contributions | Implemented in prototype | API response reason codes |
 | Case creation | Implemented in prototype | SQLite demo store |
-| Case graph | Evidence-backed synthetic edges within one Case; no inference or cross-Case matching | `case_graph_edges`, `/api/cases/{case_id}/graph` |
+| Case graph | Evidence-backed synthetic edges within one Case; no inference | `case_graph_edges`, `/api/cases/{case_id}/graph` |
+| Cross-Match | Tenant-scoped exact-reference search over explicit synthetic graph edges only | `/api/cross-match`; no fuzzy identity resolution or risk-score effect |
 | Human review | Implemented in prototype | Review API + audit event |
 | Hash-chained audit | Implemented in prototype | Audit verification endpoint |
 | Tenant-scoped reads/writes | Prototype-level | `X-Tenant-ID` filter; not production isolation |
