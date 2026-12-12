@@ -987,7 +987,7 @@ def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
     assert rows["REQ-014"]["coverage"] == "blocked"
     assert rows["REQ-024"]["coverage"] == "gap_no_direct_test"
     assert body["requirements_without_direct_test"] == [
-        "REQ-020", "REQ-021", "REQ-024"
+        "REQ-020", "REQ-024"
     ]
 
 
