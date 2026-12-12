@@ -8,6 +8,7 @@ Updated: 2026-12-12
 | Formal source signal catalogue | 15 base + 10 small-signal examples + 6 future advanced entries; read-only, not active | `finzanjir_app/signal_registry.py`, `/api/signals/registry` |
 | Event-level SIG detector | 15 deterministic synthetic shadow checks; no score/Case/bank action | `finzanjir_app/signal_detector.py`, `/api/signals/detect-synthetic` |
 | Signal event intake | Tenant-scoped synthetic event persistence, SHA-256 idempotency and audit event | `signal_events`, `/api/signal-events` |
+| Case signal-event correlation | Explicit reviewer link between an existing Case and stored signal event; idempotent, no score effect | `case_signal_events`, `/api/cases/{case_id}/signal-events` |
 | Indicator provenance | Optional synthetic evidence references, timestamps and limitations; source authentication not verified | `finzanjir_app/risk.py`, `POST /api/demo/run` |
 | Explainable indicator contributions | Implemented in prototype | API response reason codes |
 | Case creation | Implemented in prototype | SQLite demo store |
