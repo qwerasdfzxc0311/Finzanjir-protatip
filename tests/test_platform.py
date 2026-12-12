@@ -1145,3 +1145,44 @@ def test_readiness_reflects_l10_and_l11_workflows(client):
     layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
     assert layers["L10"] == "synthetic_retention_and_disposition_review_no_physical_deletion"
     assert layers["L11"] == "synthetic_incident_register_and_audited_transitions_no_automatic_containment"
+
+
+def test_privacy_disposition_requires_matching_policy_category_and_separate_reviewer(client):
+    policy = client.post("/api/privacy/retention-policies",headers=HEADERS,json={
+        "synthetic":True,"category":"synthetic_case_metadata",
+        "purpose":"Synthetic case metadata retention control test.",
+        "lawful_basis_status":"LEGAL_REVIEW_REQUIRED","retention_days":90,
+        "trigger_event":"case_closed","policy_version":"sod-test-v1",
+        "actor":"demo-privacy-admin",
+    })
+    assert policy.status_code == 200
+    mismatch = client.post("/api/privacy/disposition-requests",headers=HEADERS,json={
+        "synthetic":True,"category":"synthetic_evidence_metadata",
+        "subject_ref":"SYN-EVIDENCE-POLICY-MISMATCH","action":"DELETE_REQUEST",
+        "reason":"Request category deliberately differs from the selected policy.",
+        "policy_ref":policy.json()["policy_id"],"actor":"demo-privacy-operator",
+    })
+    assert mismatch.status_code == 422
+
+    created = client.post("/api/privacy/disposition-requests",headers=HEADERS,json={
+        "synthetic":True,"category":"synthetic_case_metadata",
+        "subject_ref":"SYN-CASE-SOD-001","action":"REVIEW_RETENTION",
+        "reason":"Review synthetic case metadata lifecycle and retention.",
+        "policy_ref":policy.json()["policy_id"],"actor":"demo-privacy-operator",
+    })
+    assert created.status_code == 200
+    request_id=created.json()["request_id"]
+    self_review=client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers=HEADERS,json={
+            "decision":"REJECTED","reviewer_role":"demo-privacy-reviewer",
+            "review_note":"Requester attempts to review their own request.",
+            "actor":"demo-privacy-operator",
+        })
+    assert self_review.status_code == 409
+    independent_review=client.post(f"/api/privacy/disposition-requests/{request_id}/review",
+        headers=HEADERS,json={
+            "decision":"REJECTED","reviewer_role":"demo-privacy-reviewer",
+            "review_note":"Independent synthetic reviewer assessed the request.",
+            "actor":"demo-privacy-reviewer",
+        })
+    assert independent_review.status_code == 200
