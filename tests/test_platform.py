@@ -36,7 +36,7 @@ def test_high_risk_synthetic_flow_opens_case_and_audit_verifies(client):
 
 def test_non_synthetic_data_is_rejected(client):
     response = client.post("/api/demo/run", headers=HEADERS, json={
-        "transaction_ref": "REAL-TXN-001", "synthetic": False, "features": {"new_device": True},
+        "transaction_ref": "TEST-REAL-TXN-001", "synthetic": False, "features": {"new_device": True},
     })
     assert response.status_code == 400
 
@@ -194,7 +194,7 @@ def test_production_mode_disables_all_writes_until_rbac_is_available(client, mon
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
     monkeypatch.setenv("FINZANJIR_TENANT_KEYS", '{"test-key":"test-bank"}')
     response = client.post("/api/demo/run", headers={"X-API-Key": "test-key"}, json={
-        "transaction_ref": "PROD-WRITE-001",
+        "transaction_ref": "TEST-PROD-WRITE-001",
         "synthetic": True,
         "features": {"new_device": True, "new_recipient": True},
     })
@@ -341,4 +341,21 @@ def test_case_graph_rejects_edges_without_case_evidence(client):
     response = client.post(
         f"/api/cases/{created['case_id']}/graph/edges", headers=HEADERS, json=payload
     )
+    assert response.status_code == 422
+
+
+def test_demo_api_rejects_non_synthetic_reference_identifiers(client):
+    response = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "BANK-REAL-TRANSACTION-998877",
+        "synthetic": True,
+        "features": {"new_device": True},
+        "indicator_evidence": {
+            "new_device": {
+                "evidence_ref": "REAL-EVIDENCE-998877",
+                "source_type": "synthetic_device",
+                "observed_at": "2026-12-12T10:00:00Z",
+                "limitations": "No independent source verification",
+            }
+        },
+    })
     assert response.status_code == 422
