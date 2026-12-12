@@ -44,3 +44,12 @@ The research validation workflow (including a persisted synthetic source referen
 8. Complete penetration testing, threat modelling, independent model validation and legal review.
 
 A successful build or synthetic test is not production readiness, bank integration, legal compliance or security certification.
+
+
+## 16-layer governance architecture — implementation increment
+
+The branch now exposes a governed layer catalogue through `GET /api/layers` and `GET /api/layers/{layer_id}`, backed by `finzanjir_app/layer_governance.py`. It defines all 16 layers, explicit status labels, current implementation limits, control objectives, dependencies, linked source requirement IDs and next gates. Three cross-cutting control groups cover security/access, fault tolerance/replay safety and release governance.
+
+The dashboard renders the same API-backed architecture rather than maintaining a separate hard-coded layer list. API tests check all 16 IDs, dependency references, required control metadata, unknown-layer handling and the explicit non-production boundaries.
+
+Status labels are conservative: `partial`, `boundary_enforced`, `not_implemented` and `blocked`. They are not certification, legal approval, bank acceptance or proof that a control is production-ready. The source requirement register remains `TAKLIF / TASDIQLANMAGAN`. Bank integration remains disabled; transaction blocking/freezing/reversal remains unsupported. No changes are deployed to Render or merged to `main`.
