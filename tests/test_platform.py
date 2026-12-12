@@ -188,3 +188,33 @@ def test_research_validation_rejects_non_synthetic_and_unknown_hypothesis(client
     payload["synthetic"] = True
     payload["hypothesis_id"] = "HYP-NOT-REGISTERED"
     assert client.post("/api/research/validations", headers=HEADERS, json=payload).status_code == 422
+
+
+def test_production_mode_disables_all_writes_until_rbac_is_available(client, monkeypatch):
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.setenv("FINZANJIR_TENANT_KEYS", '{"test-key":"test-bank"}')
+    response = client.post("/api/demo/run", headers={"X-API-Key": "test-key"}, json={
+        "transaction_ref": "PROD-WRITE-001",
+        "synthetic": True,
+        "features": {"new_device": True, "new_recipient": True},
+    })
+    assert response.status_code == 503
+    assert "RBAC" in response.json()["detail"]
+
+
+def test_case_evidence_requires_timezone_aware_iso_timestamp(client):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-EVIDENCE-TIME-01",
+        "synthetic": True,
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True},
+    }).json()["case"]
+    assert created is not None
+    response = client.post(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS, json={
+        "evidence_ref": "SYN-TIME-01",
+        "source_type": "synthetic_device",
+        "observed_at": "2026-12-12T10:00:00",
+        "reliability": 50,
+        "description": "Synthetic evidence timestamp validation",
+        "limitations": "No source authentication is performed",
+    })
+    assert response.status_code == 422
