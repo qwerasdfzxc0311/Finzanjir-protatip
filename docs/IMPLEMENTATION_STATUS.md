@@ -53,3 +53,12 @@ The branch now exposes a governed layer catalogue through `GET /api/layers` and 
 The dashboard renders the same API-backed architecture rather than maintaining a separate hard-coded layer list. API tests check all 16 IDs, dependency references, required control metadata, unknown-layer handling and the explicit non-production boundaries.
 
 Status labels are conservative: `partial`, `boundary_enforced`, `not_implemented` and `blocked`. They are not certification, legal approval, bank acceptance or proof that a control is production-ready. The source requirement register remains `TAKLIF / TASDIQLANMAGAN`. Bank integration remains disabled; transaction blocking/freezing/reversal remains unsupported. No changes are deployed to Render or merged to `main`.
+
+
+## Requirement-to-test traceability increment
+
+Added `finzanjir_app/traceability.py` and `GET /api/traceability`. The endpoint maps REQ-001…REQ-024 to exact test function names found in `tests/test_platform.py`, distinguishes partial/boundary/blocked coverage from missing direct tests, and records a specific gap for every requirement. It deliberately sets `ci_pass_claim=false`: source-code mapping is not itself a CI pass, full acceptance or independent evaluation.
+
+Current source inspection found direct test functions for 16 of 24 requirements. Eight have no direct mapped test: REQ-010, REQ-011, REQ-012, REQ-015, REQ-020, REQ-021, REQ-023 and REQ-024. Several mapped requirements remain only partially covered; for example, a production write lock does not prove field-level disclosure or egress enforcement.
+
+The dashboard now renders the requirement-to-test map and explicitly visible gaps. The architecture API and traceability API are read-only; no new production write path was opened.
