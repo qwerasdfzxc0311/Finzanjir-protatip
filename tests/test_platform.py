@@ -24,7 +24,7 @@ def test_health_and_readiness_are_explicit_about_demo_scope(client):
     statuses = {x["id"]: x["status"] for x in data["layers"]}
     assert statuses["L05"] == "read_only_source_registry_no_rule_activation"
     assert statuses["L08"] == "synthetic_case_graph_exact_reference_cross_match"
-    assert statuses["L09"] == "synthetic_appeal_intake_review"
+    assert statuses["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
 
 def test_high_risk_synthetic_flow_opens_case_and_audit_verifies(client):
     response = client.post("/api/demo/run", headers=HEADERS, json={
