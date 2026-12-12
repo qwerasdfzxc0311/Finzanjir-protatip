@@ -136,6 +136,7 @@ def test_research_validation_gate_is_persisted_and_never_activates_scoring(clien
     payload = {
         "synthetic": True,
         "hypothesis_id": "HYP-ATMOS-001",
+        "source_ref": "SYN-SOURCE-TEST-001",
         "source_description": "Synthetic example source record for validation workflow",
         "collection_method": "Synthetic test fixture; no external source was contacted",
         "sample_definition": "Ten artificial payment-flow records with no personal data",
