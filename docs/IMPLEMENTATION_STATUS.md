@@ -5,6 +5,7 @@ Updated: 2026-12-12
 | Capability | Current state | Evidence |
 |---|---|---|
 | Synthetic risk scoring | Implemented in prototype; weights not calibrated | `finzanjir_app/risk.py` |
+| Formal source signal catalogue | 15 base + 10 small-signal examples + 6 future advanced entries; read-only, not active | `finzanjir_app/signal_registry.py`, `/api/signals/registry` |
 | Indicator provenance | Optional synthetic evidence references, timestamps and limitations; source authentication not verified | `finzanjir_app/risk.py`, `POST /api/demo/run` |
 | Explainable indicator contributions | Implemented in prototype | API response reason codes |
 | Case creation | Implemented in prototype | SQLite demo store |
