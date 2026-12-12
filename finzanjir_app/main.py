@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .risk import evaluate
+from .quality import assess_quality
 from .store import init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence
 
 app = FastAPI(
@@ -143,6 +144,31 @@ def run_demo(request: DemoRunRequest, tenant: str = Depends(tenant_id)) -> dict[
         "transaction_ref": request.transaction_ref, "risk": payload, "case": case,
         "authority_boundary": "No blocking, freezing, reversal or legal decision is performed by FINZANJIR.",
     }
+
+
+class QualityRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    record_ref: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")
+    entity_ref: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")
+    observed_at: str = Field(min_length=10, max_length=40)
+    fields: dict[str, str | int | float | StrictBool | None] = Field(max_length=30)
+
+class QualityAssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    required_fields: list[str] = Field(min_length=1, max_length=20)
+    stale_after_hours: int = Field(default=24, ge=1, le=8760)
+    records: list[QualityRecord] = Field(min_length=1, max_length=100)
+
+@app.post("/api/data-quality/assess", dependencies=[Depends(write_guard)])
+def data_quality_assess(request: QualityAssessmentRequest, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic records are accepted.")
+    try:
+        return assess_quality([x.model_dump() for x in request.records],
+                              request.required_fields, request.stale_after_hours)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 @app.get("/api/rules")
 def rules() -> dict[str, Any]:
