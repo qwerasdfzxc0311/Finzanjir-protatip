@@ -43,7 +43,7 @@ def test_non_synthetic_data_is_rejected(client):
 def test_case_is_tenant_scoped_and_requires_human_review(client):
     created = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-TXN-002", "synthetic": True,
-        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True},
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
     }).json()["case"]
     assert created is not None
     assert client.get("/api/cases", headers={"X-Tenant-ID": "other-bank"}).json()["cases"] == []
