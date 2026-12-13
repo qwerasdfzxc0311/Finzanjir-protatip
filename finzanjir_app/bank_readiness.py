@@ -237,3 +237,16 @@ def verify_bank_data_contract(tenant_id: str, contract_id: str) -> dict[str,Any]
             "external_connection_enabled":False,
             "source_verification":"operator_supplied_unverified",
             "note":"Hash verification checks the stored metadata only. It does not authenticate bank signatures, legal approval, data-sharing authority or transmission security."}
+
+
+def bank_data_contract_profile(tenant_id: str) -> dict[str,Any]:
+    records=list_bank_data_contracts(tenant_id,limit=100)
+    return {
+      "data_contracts_recorded":len(records),
+      "data_contracts_source_authenticated":0,
+      "data_contracts_lawful_basis_approved":0,
+      "data_contracts_residency_approved":0,
+      "data_contract_external_connection_enabled":False,
+      "data_contract_allowlist":sorted(ALLOWED_CONTRACT_FIELDS),
+      "note":"Contracts are operator-supplied synthetic metadata. No bank signature, lawful basis, residency approval or live data path is verified.",
+    }
