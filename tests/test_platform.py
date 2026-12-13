@@ -1442,7 +1442,12 @@ def test_release_ci_workflow_contains_required_validation_jobs(client):
     assert "Check dashboard JavaScript syntax" in workflow
     assert "Test SQLite backend" in workflow
     assert "Test PostgreSQL backend" in workflow
-    assert "pytest -q" in workflow
+    assert "pytest -q --junitxml=artifacts/sqlite-junit.xml" in workflow
+    assert "pytest -q --junitxml=artifacts/postgresql-junit.xml" in workflow
+    assert "actions/upload-artifact@v4" in workflow
+    assert "retention-days: 30" in workflow
+    assert "ci-run-manifest.json" in workflow
+    assert "not a signed attestation" in workflow
     # CI configuration is present; GitHub branch protection is managed outside this repository.
 
 
