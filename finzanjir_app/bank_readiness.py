@@ -103,3 +103,22 @@ def readiness_profile() -> dict[str,Any]:
       "external_connection_enabled":False,"credentials_accepted":False,
       "customer_data_transmission_enabled":False,"bank_actions_enabled":False,
       "note":"Checklist entries are operator-supplied and unverified. Completing the checklist does not authorise or establish a bank integration."}
+
+
+def verify_bank_readiness(tenant_id: str, readiness_id: str) -> dict[str, Any] | None:
+    """Verify the stored readiness record hash; this does not verify source documents."""
+    record = get_bank_readiness(tenant_id, readiness_id)
+    if record is None:
+        return None
+    supplied_hash = record.pop("record_hash")
+    expected_hash = hashlib.sha256(_canonical(record).encode("utf-8")).hexdigest()
+    valid = __import__("hmac").compare_digest(supplied_hash, expected_hash)
+    return {
+        "readiness_id": readiness_id,
+        "record_integrity": "valid" if valid else "tampered_or_corrupt",
+        "record_hash": supplied_hash,
+        "source_verification": "operator_supplied_unverified",
+        "source_documents_authenticated": False,
+        "external_connection_enabled": False,
+        "note": "Hash verification checks only the stored record contents. It does not authenticate agreements, bank documents or approvals.",
+    }
