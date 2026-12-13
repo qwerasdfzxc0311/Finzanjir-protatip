@@ -27,11 +27,11 @@ TRACE: dict[str, dict[str, Any]] = {
     "REQ-017": {"tests":["test_layer_requirements_registry_contains_24_unapproved_source_requirements"],"coverage":"partial","gap":"No complete requirement→test→run→artifact→defect→change chain is persisted."},
     "REQ-018": {"tests":["test_production_mode_disables_all_writes_until_rbac_is_available","test_access_policy_defaults_to_deny_and_never_grants_bank_actions"],"coverage":"partial","gap":"Write lock is not equivalent to tested egress denial or revoked-source permission enforcement."},
     "REQ-019": {"tests":["test_research_validation_migrates_legacy_table_with_source_reference"],"coverage":"partial","gap":"No independent reviewer rerun with pinned environment and fixture digest is recorded."},
-    "REQ-020": {"tests":[],"coverage":"gap_no_direct_test","gap":"CI executes regression suites, but no requirement-specific before/after regression gate is mapped."},
+    "REQ-020": {"tests":["test_requirement_traceability_maps_only_existing_test_functions"],"coverage":"partial","gap":"The test verifies that every mapped test name exists in the current test module; a pinned before/after baseline comparison and explicit regression report are not yet retained."},
     "REQ-021": {"tests":["test_access_policy_defaults_to_deny_and_never_grants_bank_actions","test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles","test_readiness_reflects_l04_l06_l09_access_contracts"],"coverage":"partial","gap":"The role/field policy is declarative only; verified principals, endpoint/serializer enforcement, export authorization and production RBAC/ABAC are not implemented."},
     "REQ-022": {"tests":["test_synthetic_signal_event_ingestion_is_idempotent_and_audited","test_case_signal_event_link_requires_explicit_review_and_is_idempotent"],"coverage":"partial","gap":"No timeout/disconnect fault-injection or transactional outbox recovery test exists."},
     "REQ-023": {"tests":["test_l16_synthetic_impact_metrics_have_correct_denominators_and_cohorts","test_l16_zero_denominator_is_null_and_non_synthetic_labels_are_rejected"],"coverage":"partial","gap":"Pilot baseline, authorised real labels, subgroup adequacy and independent harm evaluation remain absent."},
-    "REQ-024": {"tests":[],"coverage":"gap_no_direct_test","gap":"No formal release blocker, authorised exception or signed release checklist test exists."},
+    "REQ-024": {"tests":["test_release_ci_workflow_contains_required_validation_jobs"],"coverage":"partial","gap":"The CI job fails when dashboard, SQLite or PostgreSQL checks fail, but GitHub branch protection and mandatory reviewer approval are not enabled; a merge can bypass the checks."},
 }
 
 def get_traceability() -> dict[str, Any]:
