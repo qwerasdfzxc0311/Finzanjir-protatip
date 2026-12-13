@@ -1482,6 +1482,10 @@ def test_l13_verification_run_evidence_is_persisted_audited_and_immutable(client
     fetched = client.get(f"/api/verification/runs/{body['evidence_id']}", headers=HEADERS)
     assert fetched.status_code == 200
     assert fetched.json()["record_hash"] == body["record_hash"]
+    integrity = client.get(f"/api/verification/runs/{body['evidence_id']}/verify", headers=HEADERS)
+    assert integrity.status_code == 200
+    assert integrity.json()["record_hash_valid"] is True
+    assert integrity.json()["source_authenticity"] == "not_verified"
     assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
 
     duplicate = client.post("/api/verification/runs", headers=HEADERS, json=payload)
