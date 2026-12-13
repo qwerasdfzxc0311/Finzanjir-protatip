@@ -80,8 +80,8 @@ def evaluate_release_gate(
 
     if target == "production":
         add("G-11", "Production platform durability", ["L10", "L11", "L15"],
-            "BLOCKED" if storage_backend != "postgresql" else "PENDING_REVIEW",
-            "Production-grade database durability, tenant isolation, backup/restore and operational monitoring have not been independently accepted.",
+            "BLOCKED",
+            "PostgreSQL configuration alone does not prove managed durability, database-enforced tenant isolation, tested backup/restore or operational monitoring.",
             ["Managed PostgreSQL and enforced tenant isolation", "Verified backup/restore with approved RPO/RTO", "Monitoring, alerting and operational acceptance"])
 
     blockers = [gate for gate in gates if gate["status"] == "BLOCKED"]
