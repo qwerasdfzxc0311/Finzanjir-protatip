@@ -6,7 +6,8 @@ from __future__ import annotations
 from collections import defaultdict
 from hashlib import sha256
 import json
-from statistics import mean
+from statistics import mean, median
+import math
 from typing import Any
 
 def _metrics(rows:list[dict[str,Any]])->dict[str,Any]:
@@ -28,20 +29,32 @@ def _metrics(rows:list[dict[str,Any]])->dict[str,Any]:
 def _harm_metrics(rows:list[dict[str,Any]])->dict[str,Any]:
     appeals=[x for x in rows if x.get("appeal_submitted",False)]
     upheld=sum(1 for x in appeals if x.get("appeal_upheld",False))
-    correction=[x["correction_latency_hours"] for x in rows if x.get("correction_latency_hours") is not None]
+    correction=sorted(x["correction_latency_hours"] for x in rows if x.get("correction_latency_hours") is not None)
     outcomes=[x.get("bank_outcome","unknown") for x in rows if x.get("bank_outcome") in {"synthetic_recovered","synthetic_not_recovered"}]
     recovered=sum(1 for x in outcomes if x=="synthetic_recovered")
+    repeat_errors=sum(1 for x in rows if x.get("repeat_error",False))
+    privacy_incidents=sum(1 for x in rows if x.get("privacy_incident",False))
+    sample_count=len(rows)
+    percentile=lambda values,q: values[max(0,min(len(values)-1,math.ceil(q*len(values))-1))] if values else None
     return {
+      "population_sample_count":sample_count,
       "appeals_submitted":len(appeals),"appeals_upheld":upheld,
       "appeal_upheld_rate":(upheld/len(appeals)) if appeals else None,
-      "appeal_rate_denominator":len(appeals),
+      "appeal_upheld_rate_denominator":len(appeals),
       "correction_latency_hours_mean":mean(correction) if correction else None,
+      "correction_latency_hours_median":median(correction) if correction else None,
+      "correction_latency_hours_p95":percentile(correction,0.95),
       "correction_latency_sample_count":len(correction),
-      "repeat_error_count":sum(1 for x in rows if x.get("repeat_error",False)),
-      "privacy_incident_count":sum(1 for x in rows if x.get("privacy_incident",False)),
+      "repeat_error_count":repeat_errors,
+      "repeat_error_rate":(repeat_errors/sample_count) if sample_count else None,
+      "repeat_error_rate_denominator":sample_count,
+      "privacy_incident_count":privacy_incidents,
+      "privacy_incident_rate":(privacy_incidents/sample_count) if sample_count else None,
+      "privacy_incident_rate_denominator":sample_count,
       "synthetic_bank_outcomes":len(outcomes),
+      "synthetic_recovered_outcomes":recovered,
       "synthetic_recovery_rate":(recovered/len(outcomes)) if outcomes else None,
-      "bank_outcome_denominator":len(outcomes),
+      "synthetic_recovery_rate_denominator":len(outcomes),
       "harm_review_required":True,
     }
 
@@ -84,5 +97,21 @@ def metric_definitions()->dict[str,Any]:
         "synthetic_recovery_rate":"Synthetic recovered outcomes / synthetic known bank outcomes."
       },
       "zero_denominator":"Rate is null when its denominator is zero; never silently report zero.",
+      "kpi_governance":{
+        "required_specification_fields":[
+          "name_and_objective","definition","formula_and_unit","population_and_denominator",
+          "exclusions_and_filters","source_and_timestamp","measurement_period","baseline",
+          "target_and_acceptance_threshold","version_and_environment","responsible_owner",
+          "evidence_reference","limitations_and_interpretation"
+        ],
+        "baseline_status":"not_available_until_authorised_pilot",
+        "target_status":"must_be_approved_before_pilot",
+        "acceptance_threshold_status":"must_be_approved_before_pilot",
+        "owner_status":"must_be_assigned_in_signed_pilot_charter",
+        "evidence_status":"synthetic_fixture_digest_only",
+        "independent_recalculation":"required_for_material_kpis",
+        "definition_change_control":"version_reason_impact_and_approver_required",
+        "production_kpi_claim":False
+      },
       "real_world_impact":"not_measured","pilot_baseline":"not_available",
     }
