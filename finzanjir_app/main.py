@@ -29,7 +29,7 @@ from .performance import performance_profile, run_synthetic_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
-from .bank_readiness import init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile
+from .bank_readiness import init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness
 from .release_gate import evaluate_release_gate
 
 app = FastAPI(
@@ -1050,6 +1050,12 @@ def bank_integration_readiness_list(limit: int=Query(default=50,ge=1,le=100),ten
 @app.get("/api/integration/readiness/{readiness_id}")
 def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=get_bank_readiness(tenant,readiness_id)
+    if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
+    return result
+
+@app.get("/api/integration/readiness/{readiness_id}/verify")
+def bank_integration_readiness_verify(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=verify_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
     return result
 
