@@ -1513,3 +1513,36 @@ def test_l13_verification_evidence_rejects_non_synthetic_and_invalid_requirement
     non_synthetic = client.post("/api/verification/runs", headers=HEADERS,
                                 json={"synthetic": False, **base, "requirement_ids": []})
     assert non_synthetic.status_code == 400
+
+
+def test_l14_bank_integration_readiness_is_audited_and_never_enables_connection(client):
+    profile=client.get("/api/integration/readiness/profile").json()
+    assert profile["layer"]=="L14"
+    assert profile["external_connection_enabled"] is False
+    payload={
+      "synthetic":True,"partner_ref":"SYN-BANK-READY-001","integration_scope":"authorised_alert_metadata",
+      "gates":{"agreement":"reviewed_pending_authorisation","data_contract":"reviewed_pending_authorisation",
+        "security_review":"reviewed_pending_authorisation","sandbox":"reviewed_pending_authorisation",
+        "test_evidence":"reviewed_pending_authorisation","operational_owner":"reviewed_pending_authorisation"},
+      "actor":"demo-operator"
+    }
+    created=client.post("/api/integration/readiness",headers=HEADERS,json=payload)
+    assert created.status_code==200
+    body=created.json()
+    assert body["readiness_status"]=="READY_FOR_INDEPENDENT_AND_BANK_APPROVAL"
+    assert body["open_items"]==[]
+    assert body["external_connection_enabled"] is False
+    assert body["source_verification"]=="operator_supplied_unverified"
+    assert client.get(f"/api/integration/readiness/{body['readiness_id']}",headers=HEADERS).json()["record_hash"]==body["record_hash"]
+    assert any(x["readiness_id"]==body["readiness_id"] for x in client.get("/api/integration/readiness",headers=HEADERS).json()["records"])
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_l14_bank_integration_readiness_rejects_non_synthetic_and_incomplete_gate_set(client):
+    base={"synthetic":False,"partner_ref":"SYN-BANK-READY-002","integration_scope":"alert_metadata",
+      "gates":{"agreement":"missing","data_contract":"missing","security_review":"missing","sandbox":"missing","test_evidence":"missing","operational_owner":"missing"},
+      "actor":"demo-operator"}
+    assert client.post("/api/integration/readiness",headers=HEADERS,json=base).status_code==400
+    base["synthetic"]=True
+    base["gates"].pop("operational_owner")
+    assert client.post("/api/integration/readiness",headers=HEADERS,json=base).status_code==422
