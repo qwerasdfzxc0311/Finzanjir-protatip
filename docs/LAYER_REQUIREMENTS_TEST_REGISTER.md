@@ -20,3 +20,11 @@ The repository now maps REQ-001…REQ-024 to exact test function names. Direct m
 ## L14 implementation increment
 
 The branch adds an auditable, synthetic-only bank integration readiness checklist. Six explicit gates cover agreement, data contract, security review, sandbox, test evidence and operational owner. The checklist does not connect to a bank or grant authority; all entries remain operator-supplied/unverified, and the external connection flag is permanently false in this prototype. L14 is still blocked for live integration pending bank authorisation, approved field-level data contract, security review and independent evidence.
+
+
+## 2026-12-13 implementation mapping update
+
+- REQ-014 now maps to L14's audited six-gate integration readiness checklist and its synthetic-only / incomplete-gate rejection tests. It remains blocked for live integration: no bank agreement, verified data contract, sandbox connection, mTLS/OAuth setup or independent bank test has been supplied.
+- REQ-016 now maps to synthetic appeal, correction-latency, repeat-error, privacy-incident and recovery indicator tests, including fixture digest reproducibility and denominator checks. It remains partial because no authorised pilot labels, baseline or real-world harm measurement exists.
+- L15 p95 now uses nearest-rank percentile calculation. The bounded in-process benchmark still does not meet the source requirement for HTTP/database load, resource, saturation and recovery testing.
+- These mappings document current code/test coverage, not approval of the source requirements. All source statuses remain TAKLIF / TASDIQLANMAGAN.
