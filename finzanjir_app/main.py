@@ -29,7 +29,7 @@ from .performance import performance_profile, run_synthetic_benchmark, run_synth
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
-from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS)
+from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
 
 app = FastAPI(
@@ -1281,7 +1281,7 @@ def release_gate(target: Literal["pilot", "production"] = "pilot", tenant: str =
         target,
         architecture=get_layer_architecture(),
         access_policy=get_access_policy(),
-        bank_profile=readiness_profile(),
+        bank_profile={**readiness_profile(), **bank_data_contract_profile(tenant)},
         performance=performance_profile(),
         impact=metric_definitions(),
         traceability=get_traceability(),
