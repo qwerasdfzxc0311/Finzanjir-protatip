@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from finzanjir_app.main import app, startup
 
-from finzanjir_app.store import PostgresConnection, storage_backend
+from finzanjir_app.store import PostgresConnection, storage_backend, connect
 import finzanjir_app.research_validation as research_validation
 
 HEADERS = {"X-Tenant-ID": "test-bank"}
@@ -1541,6 +1541,32 @@ def test_l14_bank_integration_readiness_is_audited_and_never_enables_connection(
     assert client.get(f"/api/integration/readiness/{body['readiness_id']}",headers=HEADERS).json()["record_hash"]==body["record_hash"]
     assert any(x["readiness_id"]==body["readiness_id"] for x in client.get("/api/integration/readiness",headers=HEADERS).json()["records"])
     assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_l14_readiness_record_integrity_detects_tampering_and_is_tenant_scoped(client):
+    payload={
+      "synthetic":True,"partner_ref":"SYN-BANK-INTEGRITY-001","integration_scope":"alert_metadata",
+      "gates":{"agreement":"documented_unverified","data_contract":"missing","security_review":"missing",
+        "sandbox":"missing","test_evidence":"missing","operational_owner":"missing"},
+      "actor":"demo-operator"
+    }
+    created=client.post("/api/integration/readiness",headers=HEADERS,json=payload)
+    assert created.status_code==200
+    readiness_id=created.json()["readiness_id"]
+    verified=client.get(f"/api/integration/readiness/{readiness_id}/verify",headers=HEADERS)
+    assert verified.status_code==200
+    assert verified.json()["record_integrity"]=="valid"
+    assert verified.json()["source_documents_authenticated"] is False
+    assert verified.json()["external_connection_enabled"] is False
+    assert client.get(f"/api/integration/readiness/{readiness_id}/verify",
+                      headers={"X-Tenant-ID":"other-bank"}).status_code==404
+    with connect() as db:
+        db.execute("UPDATE bank_readiness SET gates_json=? WHERE readiness_id=?",
+                   ('{"agreement":"reviewed_pending_authorisation"}',readiness_id))
+    tampered=client.get(f"/api/integration/readiness/{readiness_id}/verify",headers=HEADERS)
+    assert tampered.status_code==200
+    assert tampered.json()["record_integrity"]=="tampered_or_corrupt"
+    assert tampered.json()["source_documents_authenticated"] is False
 
 
 def test_l14_bank_integration_readiness_rejects_non_synthetic_and_incomplete_gate_set(client):
