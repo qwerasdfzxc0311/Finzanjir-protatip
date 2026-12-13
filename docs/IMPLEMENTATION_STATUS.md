@@ -142,3 +142,17 @@ Tests cover default deny, role permissions, explicit prohibited actions, sensiti
 The requirement catalogue was reconciled with implemented synthetic workflows: REQ-010 (retention/disposition review), REQ-011 (incident lifecycle), REQ-012 (versioned knowledge review), REQ-015 (bounded synthetic benchmark), REQ-022 (idempotent synthetic intake) and REQ-023 (synthetic impact metrics) now describe their actual partial coverage rather than stale `not_implemented` labels. Physical deletion, operational containment, source authentication, production load tests, transactional outbox recovery and pilot measurement remain open.
 
 Two direct tests were added for REQ-020 and REQ-024. The first checks that every requirement-to-test mapping resolves to an actual test function. The second checks that CI runs dashboard JavaScript, SQLite and PostgreSQL validation. These tests do not establish independent evaluation or enforce GitHub merge protection. The active branch currently has no branch protection; mandatory status checks and reviewer approval must be configured separately before treating CI as a release blocker.
+
+
+## L13 persisted verification evidence ledger — 2026-12-13
+
+Added `finzanjir_app/verification_evidence.py` and the following API routes:
+- `POST /api/verification/runs` — record a synthetic, operator-supplied CI run metadata record.
+- `GET /api/verification/runs` — list records for the server-pinned demo tenant or authenticated tenant.
+- `GET /api/verification/runs/{evidence_id}` — retrieve one record within the resolved tenant.
+
+Each record stores provider/run identifiers, workflow/event/conclusion, exact commit SHA and branch, a non-secret environment fingerprint, test-summary counters, linked REQ identifiers, optional SHA-256 artifact digest/status, recorded actor/time and a record hash. Creation is idempotency-protected by tenant/provider/run ID; duplicate run IDs return conflict and records are not overwritten. Creation appends a hash-chained audit event. SQLite and PostgreSQL use the same schema.
+
+Important evidence boundary: the API does not fetch or cryptographically verify GitHub Actions. A successful result entered through this API is marked `operator_supplied_unverified`; it is not a GitHub attestation, immutable external artifact, independent reviewer rerun, or proof that the linked requirement passed. The artifact digest is optional and an unattached artifact is shown explicitly. Production writes remain disabled by the existing write guard. Dashboard integration and a GitHub-authenticated evidence importer remain future work.
+
+Two API tests cover persistence, retrieval, audit verification, duplicate rejection, synthetic-only input and requirement-ID validation. The tests are mapped to REQ-013, REQ-017 and REQ-019. Do not claim L13 complete: this increment creates the persisted evidence ledger only.
