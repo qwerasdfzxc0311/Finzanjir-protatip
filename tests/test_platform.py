@@ -1444,3 +1444,68 @@ def test_release_ci_workflow_contains_required_validation_jobs(client):
     assert "Test PostgreSQL backend" in workflow
     assert "pytest -q" in workflow
     # CI configuration is present; GitHub branch protection is managed outside this repository.
+
+
+def test_l13_verification_run_evidence_is_persisted_audited_and_immutable(client):
+    payload = {
+        "synthetic": True,
+        "run_id": 987654321,
+        "run_number": 431,
+        "workflow_name": "FINZANJIR checks",
+        "event_name": "pull_request",
+        "conclusion": "success",
+        "commit_sha": "a" * 40,
+        "branch_name": "implementation/research-validation-gate-v1",
+        "environment_fingerprint": "ubuntu-latest-python-3.12-postgres-16",
+        "test_summary": {
+            "sqlite_passed": 64,
+            "sqlite_failed": 0,
+            "postgresql_passed": 64,
+            "postgresql_failed": 0,
+            "dashboard_js_passed": True,
+        },
+        "requirement_ids": ["REQ-013", "REQ-017", "REQ-019"],
+        "artifact_digest": None,
+        "artifact_status": "not_attached",
+        "actor": "demo-ci-recorder",
+    }
+    created = client.post("/api/verification/runs", headers=HEADERS, json=payload)
+    assert created.status_code == 200
+    body = created.json()
+    assert body["source_verification"] == "operator_supplied_unverified"
+    assert body["conclusion"] == "success"
+    assert body["artifact_status"] == "not_attached"
+    assert len(body["record_hash"]) == 64
+
+    listed = client.get("/api/verification/runs", headers=HEADERS).json()
+    assert any(x["evidence_id"] == body["evidence_id"] for x in listed["records"])
+    fetched = client.get(f"/api/verification/runs/{body['evidence_id']}", headers=HEADERS)
+    assert fetched.status_code == 200
+    assert fetched.json()["record_hash"] == body["record_hash"]
+    assert client.get("/api/audit/verify", headers=HEADERS).json()["valid"] is True
+
+    duplicate = client.post("/api/verification/runs", headers=HEADERS, json=payload)
+    assert duplicate.status_code == 409
+
+
+def test_l13_verification_evidence_rejects_non_synthetic_and_invalid_requirement_ids(client):
+    base = {
+        "run_id": 987654322,
+        "run_number": 432,
+        "workflow_name": "FINZANJIR checks",
+        "event_name": "push",
+        "conclusion": "failure",
+        "commit_sha": "b" * 40,
+        "branch_name": "implementation/research-validation-gate-v1",
+        "environment_fingerprint": "ubuntu-latest-python-3.12-postgres-16",
+        "test_summary": {"sqlite_failed": 1},
+        "requirement_ids": ["REQ-025"],
+        "artifact_status": "not_attached",
+        "actor": "demo-ci-recorder",
+    }
+    invalid_req = client.post("/api/verification/runs", headers=HEADERS,
+                              json={"synthetic": True, **base})
+    assert invalid_req.status_code == 422
+    non_synthetic = client.post("/api/verification/runs", headers=HEADERS,
+                                json={"synthetic": False, **base, "requirement_ids": []})
+    assert non_synthetic.status_code == 400
