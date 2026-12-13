@@ -29,6 +29,7 @@ from .performance import performance_profile, run_synthetic_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
+from .bank_readiness import init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -46,6 +47,7 @@ def startup() -> None:
     init_governance_store()
     init_knowledge_store()
     init_verification_store()
+    init_bank_readiness_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -1014,6 +1016,48 @@ def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id)) -> dict[st
     if not re.fullmatch(r"[a-z0-9._-]{3,80}",topic_key):
         raise HTTPException(422,"topic_key format is invalid.")
     return answer_from_knowledge(tenant,topic_key)
+
+
+# L14 — bank integration readiness checklist; never opens a live connection.
+class BankReadinessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    partner_ref: str = Field(min_length=3,max_length=64,pattern=r"^[A-Za-z0-9._:-]+$")
+    integration_scope: str = Field(min_length=3,max_length=100,pattern=r"^[A-Za-z0-9._:/ -]+$")
+    gates: dict[str,str] = Field(min_length=6,max_length=6)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+    @field_validator("gates")
+    @classmethod
+    def validate_gates(cls,value: dict[str,str]) -> dict[str,str]:
+        required={"agreement","data_contract","security_review","sandbox","test_evidence","operational_owner"}
+        if set(value)!=required:
+            raise ValueError("Exactly the six L14 readiness gates are required.")
+        allowed={"missing","documented_unverified","reviewed_pending_authorisation"}
+        if any(v not in allowed for v in value.values()):
+            raise ValueError("Unsupported L14 readiness gate state.")
+        return value
+
+@app.get("/api/integration/readiness/profile")
+def bank_integration_readiness_profile() -> dict[str,Any]:
+    return readiness_profile()
+
+@app.get("/api/integration/readiness")
+def bank_integration_readiness_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    return {"records":list_bank_readiness(tenant,limit),"external_connection_enabled":False,"data_mode":"synthetic"}
+
+@app.get("/api/integration/readiness/{readiness_id}")
+def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=get_bank_readiness(tenant,readiness_id)
+    if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
+    return result
+
+@app.post("/api/integration/readiness",dependencies=[Depends(write_guard)])
+def bank_integration_readiness_create(request: BankReadinessRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic integration-readiness metadata is accepted.")
+    try:
+        return create_bank_readiness(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
 
 
 # L15 — bounded performance/capacity measurements; no production SLO claims.
