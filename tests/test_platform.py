@@ -1416,3 +1416,31 @@ def test_readiness_reflects_l04_l06_l09_access_contracts(client):
     assert layers["L04"] == "synthetic_review_appeal_and_declarative_roles_no_verified_identity_or_rbac_enforcement"
     assert layers["L06"] == "external_sharing_disabled_field_disclosure_contract_not_enforced_in_serializers"
     assert layers["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
+
+
+def test_requirement_traceability_maps_only_existing_test_functions(client):
+    from finzanjir_app.traceability import TRACE
+
+    local_test_names = {
+        name for name, value in globals().items()
+        if name.startswith("test_") and callable(value)
+    }
+    for req_id, entry in TRACE.items():
+        assert entry["tests"], f"{req_id} must have at least one direct test mapping"
+        assert set(entry["tests"]).issubset(local_test_names), req_id
+    trace = client.get("/api/traceability").json()
+    assert trace["requirements_without_direct_test"] == []
+    assert trace["requirements_with_test_source"] == 24
+    assert trace["ci_pass_claim"] is False
+
+
+def test_release_ci_workflow_contains_required_validation_jobs(client):
+    from pathlib import Path
+
+    workflow = Path(".github/workflows/tests.yml").read_text(encoding="utf-8")
+    assert "pull_request:" in workflow
+    assert "Check dashboard JavaScript syntax" in workflow
+    assert "Test SQLite backend" in workflow
+    assert "Test PostgreSQL backend" in workflow
+    assert "pytest -q" in workflow
+    # CI configuration is present; GitHub branch protection is managed outside this repository.
