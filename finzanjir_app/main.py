@@ -1096,6 +1096,14 @@ class SyntheticImpactRequest(BaseModel):
     synthetic: StrictBool
     samples: list[SyntheticImpactSample] = Field(min_length=1,max_length=500)
 
+    @field_validator("samples")
+    @classmethod
+    def validate_unique_sample_refs(cls,value: list[SyntheticImpactSample]) -> list[SyntheticImpactSample]:
+        refs=[item.sample_ref for item in value]
+        if len(refs)!=len(set(refs)):
+            raise ValueError("Synthetic sample_ref values must be unique.")
+        return value
+
 @app.get("/api/impact/metric-definitions")
 def impact_metric_definitions() -> dict[str, Any]:
     return metric_definitions()
