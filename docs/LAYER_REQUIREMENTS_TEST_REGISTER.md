@@ -11,3 +11,7 @@ The source proposes the chain REQ → TEST → EVIDENCE. Failed tests open DEFEC
 
 ## Release interpretation
 No requirement is marked DALIL BILAN TASDIQLANGAN by this API. CI success proves only that the current automated tests passed in the configured CI environments; it does not prove bank integration, legal approval, independent evaluation or production readiness.
+
+## 2026-12-13 engineering reconciliation
+
+The repository now maps REQ-001…REQ-024 to exact test function names. Direct mapping is not equivalent to full requirement acceptance. REQ-020 has a mapping-integrity test; REQ-024 has a CI-workflow configuration test. The GitHub branch currently has no branch protection, so these checks are not yet mandatory merge gates. REQ-010/011/012/015/022/023 catalogue coverage labels were corrected to reflect existing synthetic workflows while retaining their production limitations.
