@@ -54,7 +54,7 @@ def evaluate_synthetic_impact(rows:list[dict[str,Any]])->dict[str,Any]:
       "fixture_digest_sha256":sha256(canonical.encode("utf-8")).hexdigest(),
       "overall":_metrics(rows),
       "harm_indicators":_harm_metrics(rows),
-      "cohorts":{name:{"classification":_metrics(items),"harm_indicators":_harm_metrics(items)} for name,items in sorted(groups.items())},
+      "cohorts":{name:{**_metrics(items),"harm_indicators":_harm_metrics(items)} for name,items in sorted(groups.items())},
       "ground_truth_quality":"synthetic_fixture_label_not_authoritative",
       "feedback_eligible":False,"rule_calibration_performed":False,
       "causal_impact_claim":False,"harm_review_required":True,
