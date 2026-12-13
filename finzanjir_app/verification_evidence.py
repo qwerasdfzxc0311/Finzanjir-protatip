@@ -6,6 +6,7 @@ not treated as authenticated GitHub attestations or independent evaluation.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from datetime import datetime, timezone
 from typing import Any
@@ -129,3 +130,27 @@ def get_verification_run(tenant_id: str, evidence_id: str) -> dict[str, Any] | N
             (tenant_id, evidence_id),
         ).fetchone()
     return _row_dict(row) if row else None
+
+
+
+def verify_verification_run(tenant_id: str, evidence_id: str) -> dict[str, Any] | None:
+    record = get_verification_run(tenant_id, evidence_id)
+    if record is None:
+        return None
+    body = {
+        key: record[key] for key in (
+            "evidence_id", "tenant_id", "provider", "run_number", "workflow_name",
+            "event_name", "conclusion", "commit_sha", "branch_name",
+            "environment_fingerprint", "test_summary", "requirement_ids",
+            "artifact_digest", "artifact_status", "source_verification",
+            "recorded_by", "recorded_at",
+        )
+    }
+    body["run_id"] = int(record["run_id"])
+    calculated = hashlib.sha256(_canonical(body).encode("utf-8")).hexdigest()
+    return {
+        "evidence_id": evidence_id,
+        "record_hash_valid": hmac.compare_digest(calculated, record["record_hash"]),
+        "source_authenticity": "not_verified",
+        "note": "This verifies the stored record hash only. It does not authenticate the external GitHub Actions run or artifact.",
+    }
