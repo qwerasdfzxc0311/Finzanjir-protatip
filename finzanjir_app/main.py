@@ -22,7 +22,7 @@ from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
-from .verification_evidence import init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run
+from .verification_evidence import (init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding)
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark
@@ -551,6 +551,66 @@ def verification_run_create(request: VerificationRunRequest, tenant: str = Depen
         if isinstance(exc, DB_INTEGRITY_ERRORS):
             raise HTTPException(409, "This workflow run is already recorded for this tenant.") from exc
         raise
+
+class VerificationFindingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    source_evidence_id: str = Field(min_length=8,max_length=40,pattern=r"^L13-EV-[A-F0-9]{12}$")
+    requirement_id: str = Field(pattern=r"^REQ-(?:00[1-9]|01[0-9]|02[0-4])$")
+    test_name: str = Field(min_length=8,max_length=110,pattern=r"^test_[a-z0-9_]{3,100}$")
+    severity: Literal["LOW","MEDIUM","HIGH","CRITICAL"]
+    defect_ref: str | None = Field(default=None,min_length=5,max_length=80,pattern=r"^(DEF|BUG|ISSUE)-[A-Za-z0-9._:-]{1,64}$")
+    note: str = Field(min_length=8,max_length=500)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class VerificationFindingEventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    status: Literal["FIX_IN_PROGRESS","RETEST_PASSED_PENDING_INDEPENDENT_REVIEW","REOPENED"]
+    defect_ref: str | None = Field(default=None,min_length=5,max_length=80,pattern=r"^(DEF|BUG|ISSUE)-[A-Za-z0-9._:-]{1,64}$")
+    change_ref: str | None = Field(default=None,min_length=5,max_length=90,pattern=r"^(CHANGE|COMMIT|PR)-[A-Za-z0-9._:-]{1,80}$")
+    retest_evidence_id: str | None = Field(default=None,min_length=8,max_length=40,pattern=r"^L13-EV-[A-F0-9]{12}$")
+    note: str = Field(min_length=8,max_length=500)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+@app.get("/api/verification/findings")
+def verification_finding_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    return {"findings":list_verification_findings(tenant,limit),"source_verification":"operator_supplied_unverified"}
+
+
+@app.get("/api/verification/findings/{finding_id}")
+def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=get_verification_finding(tenant,finding_id)
+    if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    return result
+
+
+@app.get("/api/verification/findings/{finding_id}/verify")
+def verification_finding_verify(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=verify_verification_finding(tenant,finding_id)
+    if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    return result
+
+
+@app.post("/api/verification/findings",dependencies=[Depends(write_guard)])
+def verification_finding_create(request: VerificationFindingRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only explicitly synthetic verification findings can be recorded.")
+    try:
+        return create_verification_finding(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+
+@app.post("/api/verification/findings/{finding_id}/events",dependencies=[Depends(write_guard)])
+def verification_finding_event(finding_id: str,request: VerificationFindingEventRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only explicitly synthetic verification finding events can be recorded.")
+    try:
+        result=append_verification_finding_event(tenant,finding_id,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    return result
+
 
 @app.get("/api/traceability")
 def requirement_traceability() -> dict[str, Any]:
