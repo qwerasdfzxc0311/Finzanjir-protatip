@@ -4,6 +4,7 @@ This measures only local rule evaluation latency; it is not a load test or SLO.
 """
 from __future__ import annotations
 from statistics import median
+import math
 from time import perf_counter_ns
 from typing import Any
 from .risk import evaluate
@@ -30,7 +31,8 @@ def run_synthetic_benchmark(iterations:int)->dict[str,Any]:
         evaluate(features,threshold=61)
         samples.append((perf_counter_ns()-started)/1_000_000)
     ordered=sorted(samples)
-    p95=ordered[max(0, int((len(ordered)-1)*0.95))]
+    # Nearest-rank percentile: rank=ceil(0.95*N), converted to zero-based index.
+    p95=ordered[max(0, min(len(ordered)-1, math.ceil(0.95*len(ordered))-1))]
     total=sum(samples)
     return {
       "iterations":iterations,
