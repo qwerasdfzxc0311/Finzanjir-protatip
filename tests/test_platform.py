@@ -985,10 +985,10 @@ def test_requirement_traceability_lists_exact_tests_and_honest_gaps(client):
     assert rows["REQ-010"]["coverage"] == "partial"
     assert rows["REQ-011"]["coverage"] == "partial"
     assert rows["REQ-014"]["coverage"] == "blocked"
-    assert rows["REQ-024"]["coverage"] == "gap_no_direct_test"
-    assert body["requirements_without_direct_test"] == [
-        "REQ-020", "REQ-024"
-    ]
+    assert rows["REQ-020"]["coverage"] == "partial"
+    assert rows["REQ-024"]["coverage"] == "partial"
+    assert body["requirements_without_direct_test"] == []
+    assert body["requirements_with_test_source"] == 24
 
 
 def test_privacy_retention_policy_and_disposition_workflow_is_audited_and_non_destructive(client):
