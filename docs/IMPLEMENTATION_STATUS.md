@@ -191,3 +191,19 @@ L16:
 - No real-world labels, pilot baseline, causal effect, calibration or recovery performance is claimed.
 
 All these changes remain on `implementation/research-validation-gate-v1`. CI must pass on the final branch SHA before the increment is considered verified. PR #1 remains Draft/unmerged; Render/main is not changed.
+
+
+## L13 reproducible CI evidence retention — verified 2026-12-13
+
+The CI workflow now writes a run manifest and retains separate JUnit XML reports for SQLite and PostgreSQL using GitHub Actions artifacts:
+- `artifacts/ci-run-manifest.json`: workflow run ID/number, event, ref, commit SHA, runner OS, Python/platform versions and PostgreSQL service image.
+- `artifacts/sqlite-junit.xml` and `artifacts/postgresql-junit.xml`: separate test result reports.
+- Artifact upload runs with `if: always()` and 30-day retention. GitHub's artifact API supplies an archive SHA-256 digest.
+
+Verified branch commit: `4fdc3d74ee82d057469ba8fd69b5aaa1e8c022c0`.
+- Actions #493 (push): success; dashboard JavaScript syntax passed; SQLite 70 passed; PostgreSQL 70 passed; artifact upload succeeded.
+- Actions #494 (pull request): success; same test matrix passed; artifact upload succeeded.
+- Push artifact digest: `sha256:1fe86b2b33d7ab2006fe36fbaf1a58292c71a47448950e61f943c0e0625c82ec`.
+- PR artifact digest: `sha256:cfaed7b769345d5aa06debb83539b3df79481c6e5a7105a295a16c90ad0e1fd0`.
+
+These artifacts improve repeatability and preserve test output; they are not signed attestations, do not authenticate external sources, and do not establish independent evaluation. Branch protection remains disabled. PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment was performed.
