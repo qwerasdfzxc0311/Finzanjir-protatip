@@ -1520,6 +1520,90 @@ def test_l13_verification_evidence_rejects_non_synthetic_and_invalid_requirement
     assert non_synthetic.status_code == 400
 
 
+def test_l13_finding_chain_links_requirement_test_run_defect_change_and_retest(client):
+    def record_run(run_id,run_number,sha,conclusion,failed):
+        payload={
+          "synthetic":True,"run_id":run_id,"run_number":run_number,
+          "workflow_name":"FINZANJIR checks","event_name":"push","conclusion":conclusion,
+          "commit_sha":sha*40,"branch_name":"implementation/research-validation-gate-v1",
+          "environment_fingerprint":"ubuntu-latest-python-3.12-postgres-16",
+          "test_summary":{"sqlite_failed":failed,"sqlite_passed":74-failed},
+          "requirement_ids":["REQ-013"],"artifact_status":"not_attached","actor":"demo-ci-recorder"
+        }
+        response=client.post("/api/verification/runs",headers=HEADERS,json=payload)
+        assert response.status_code==200
+        return response.json()["evidence_id"]
+
+    source_id=record_run(990001,601,"c","failure",1)
+    retest_id=record_run(990002,602,"d","success",0)
+    created=client.post("/api/verification/findings",headers=HEADERS,json={
+      "synthetic":True,"source_evidence_id":source_id,"requirement_id":"REQ-013",
+      "test_name":"test_l13_verification_run_evidence_is_persisted_audited_and_immutable",
+      "severity":"HIGH","defect_ref":"DEF-601","note":"CI test failed and requires a code correction.",
+      "actor":"demo-finding-reporter"
+    })
+    assert created.status_code==200
+    finding_id=created.json()["finding_id"]
+    assert created.json()["current_status"]=="OPEN"
+
+    fixing=client.post(f"/api/verification/findings/{finding_id}/events",headers=HEADERS,json={
+      "synthetic":True,"status":"FIX_IN_PROGRESS","defect_ref":"DEF-601",
+      "change_ref":"CHANGE-601","note":"A correction was committed for the failing test.",
+      "actor":"demo-developer"
+    })
+    assert fixing.status_code==200
+    assert fixing.json()["current_status"]=="FIX_IN_PROGRESS"
+
+    retested=client.post(f"/api/verification/findings/{finding_id}/events",headers=HEADERS,json={
+      "synthetic":True,"status":"RETEST_PASSED_PENDING_INDEPENDENT_REVIEW",
+      "change_ref":"CHANGE-601","retest_evidence_id":retest_id,
+      "note":"A later successful CI run includes the same requirement mapping.",
+      "actor":"demo-retest-recorder"
+    })
+    assert retested.status_code==200
+    assert retested.json()["current_status"]=="RETEST_PASSED_PENDING_INDEPENDENT_REVIEW"
+    assert len(retested.json()["events"])==3
+    assert retested.json()["independent_review"]=="required_not_performed"
+
+    detail=client.get(f"/api/verification/findings/{finding_id}",headers=HEADERS)
+    assert detail.status_code==200
+    assert detail.json()["events"][-1]["retest_evidence_id"]==retest_id
+    assert client.get(f"/api/verification/findings/{finding_id}/verify",headers=HEADERS).json()["hash_chain_valid"] is True
+    listed=client.get("/api/verification/findings",headers=HEADERS).json()["findings"]
+    assert any(x["finding_id"]==finding_id and x["status"]=="RETEST_PASSED_PENDING_INDEPENDENT_REVIEW" for x in listed)
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_l13_finding_chain_rejects_unmapped_tests_invalid_transitions_and_bad_retests(client):
+    source=client.post("/api/verification/runs",headers=HEADERS,json={
+      "synthetic":True,"run_id":990003,"run_number":603,"workflow_name":"FINZANJIR checks",
+      "event_name":"push","conclusion":"failure","commit_sha":"e"*40,
+      "branch_name":"implementation/research-validation-gate-v1",
+      "environment_fingerprint":"ubuntu-latest-python-3.12-postgres-16",
+      "test_summary":{"sqlite_failed":1},"requirement_ids":["REQ-013"],
+      "artifact_status":"not_attached","actor":"demo-ci-recorder"
+    }).json()
+    invalid=client.post("/api/verification/findings",headers=HEADERS,json={
+      "synthetic":True,"source_evidence_id":source["evidence_id"],"requirement_id":"REQ-013",
+      "test_name":"test_not_in_traceability_register","severity":"HIGH",
+      "note":"This test name is not mapped to the selected requirement.","actor":"demo-finding-reporter"
+    })
+    assert invalid.status_code==422
+    created=client.post("/api/verification/findings",headers=HEADERS,json={
+      "synthetic":True,"source_evidence_id":source["evidence_id"],"requirement_id":"REQ-013",
+      "test_name":"test_l13_verification_run_evidence_is_persisted_audited_and_immutable",
+      "severity":"HIGH","note":"Mapped failing test requires a tracked correction.","actor":"demo-finding-reporter"
+    })
+    finding_id=created.json()["finding_id"]
+    invalid_transition=client.post(f"/api/verification/findings/{finding_id}/events",headers=HEADERS,json={
+      "synthetic":True,"status":"RETEST_PASSED_PENDING_INDEPENDENT_REVIEW",
+      "change_ref":"CHANGE-603","retest_evidence_id":source["evidence_id"],
+      "note":"This retest cannot reuse the original failed run.","actor":"demo-retest-recorder"
+    })
+    assert invalid_transition.status_code==409
+    assert client.get(f"/api/verification/findings/{finding_id}").json()["current_status"]=="OPEN"
+
+
 def test_l14_bank_integration_readiness_is_audited_and_never_enables_connection(client):
     profile=client.get("/api/integration/readiness/profile").json()
     assert profile["layer"]=="L14"
