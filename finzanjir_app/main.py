@@ -504,7 +504,7 @@ class VerificationRunRequest(BaseModel):
     def validate_requirement_ids(cls, value: list[str]) -> list[str]:
         if len(value) != len(set(value)):
             raise ValueError("Requirement IDs must be unique.")
-        if any(not re.fullmatch(r"REQ-(?:00[1-9]|0[12][0-9]|024)", item) for item in value):
+        if any(not re.fullmatch(r"REQ-(?:00[1-9]|01[0-9]|02[0-4])", item) for item in value):
             raise ValueError("Only REQ-001 through REQ-024 identifiers are accepted.")
         return value
 
