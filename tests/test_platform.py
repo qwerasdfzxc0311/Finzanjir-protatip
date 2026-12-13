@@ -1643,6 +1643,12 @@ def test_l14_bank_data_contract_is_minimised_versioned_and_hash_verified(client)
     body=created.json()
     assert body["external_connection_enabled"] is False
     assert body["source_verification"]=="operator_supplied_unverified"
+    gate=client.get("/api/release/gate?target=pilot",headers=HEADERS).json()
+    assert gate["decision"]=="BLOCKED"
+    assert gate["bank_data_contracts_seen"]>=1
+    assert gate["authenticated_bank_data_contracts"]==0
+    assert gate["lawful_basis_approved_data_contracts"]==0
+    assert gate["data_residency_approved_contracts"]==0
     assert "card_last4" in body["allowed_fields"]
     assert "cvv" not in body["allowed_fields"] and "otp" not in body["allowed_fields"]
     listed=client.get("/api/integration/data-contracts",headers=HEADERS).json()
