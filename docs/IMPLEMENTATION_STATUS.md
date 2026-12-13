@@ -261,3 +261,26 @@ Code/dashboard commit: `310a0d3f10f624d048e89d46608ae47bf261344a`.
 - CI artifacts are retained for 30 days. These are unsigned test-run artifacts, not signed attestations or independent review. GitHub documentation advises against attesting frequent test-only builds; artifact attestations should be reserved for release artifacts intended for consumers.
 
 PR #1 remains Draft/open/unmerged. No merge, main-branch write or Render deployment was performed. Pilot and production release gates remain blocked.
+
+
+## 2026-12-13 — L13 append-only finding → change → retest chain
+
+Added an append-only L13 verification finding event ledger in `finzanjir_app/verification_evidence.py`:
+- `POST /api/verification/findings`: opens a finding only when its source CI evidence exists in the same tenant, the requirement is present on that run, and the named test is mapped to that requirement in the repository traceability register.
+- `POST /api/verification/findings/{finding_id}/events`: records controlled transitions OPEN → FIX_IN_PROGRESS → RETEST_PASSED_PENDING_INDEPENDENT_REVIEW, with REOPENED paths for regression.
+- `GET /api/verification/findings` and `GET /api/verification/findings/{finding_id}`: list current findings and full append-only event history.
+- `GET /api/verification/findings/{finding_id}/verify`: verifies each event hash and previous-event hash link.
+
+A passed retest requires a different commit from the source finding run, a successful CI conclusion, and the same requirement ID on the retest evidence. The system deliberately stops at `RETEST_PASSED_PENDING_INDEPENDENT_REVIEW`; it does not allow a synthetic operator to mark an independent review complete. All records remain operator-supplied and unauthenticated. The append-only finding events are also linked to the existing audit chain.
+
+The dashboard now allows opening a finding from an L13 evidence record, recording the defect and change reference, linking a later successful retest run and checking the finding hash chain. The UI clearly states that independent review is still required.
+
+Verified code/dashboard commit: `588107c8c6fa53a40d881ec126cb4f9290c906a2`.
+- Actions #541 (push) and #542 (pull request) both passed.
+- Dashboard JavaScript syntax passed.
+- SQLite: 76 passed, 3 warnings.
+- PostgreSQL: 76 passed, 3 warnings.
+- Push artifact digest: `sha256:e50b2cfc02e872386b3b4c4b5a28e8bc0a8fd882d2b2ff0f4d3a9269989aef49`.
+- PR artifact digest: `sha256:1e4d5cff7462ef3ca8dd9c1267a8b7ae61d06ae8331df68798b63b8081eff2a6`.
+
+This is synthetic traceability evidence, not a signed GitHub attestation or independent reviewer approval. Artifact retention is 30 days. PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot and production release gates remain blocked.
