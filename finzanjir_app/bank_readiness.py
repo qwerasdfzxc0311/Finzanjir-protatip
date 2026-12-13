@@ -36,6 +36,30 @@ def init_bank_readiness_store() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_bank_readiness_tenant_time
         ON bank_readiness(tenant_id, recorded_at DESC);
+        CREATE TABLE IF NOT EXISTS bank_data_contracts (
+          contract_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          partner_ref TEXT NOT NULL,
+          contract_ref TEXT NOT NULL,
+          version TEXT NOT NULL,
+          purpose TEXT NOT NULL,
+          purpose_detail TEXT NOT NULL,
+          authorised_role TEXT NOT NULL,
+          allowed_fields_json TEXT NOT NULL,
+          retention_days INTEGER NOT NULL,
+          retention_trigger TEXT NOT NULL,
+          transmission_channel TEXT NOT NULL,
+          lawful_basis_status TEXT NOT NULL,
+          data_residency_status TEXT NOT NULL,
+          external_connection_enabled INTEGER NOT NULL DEFAULT 0,
+          source_verification TEXT NOT NULL,
+          recorded_by TEXT NOT NULL,
+          recorded_at TEXT NOT NULL,
+          record_hash TEXT NOT NULL,
+          UNIQUE(tenant_id, partner_ref, contract_ref, version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_bank_data_contracts_tenant_time
+        ON bank_data_contracts(tenant_id, recorded_at DESC);
         """)
 
 def _normalise_gates(gates: dict[str, str]) -> dict[str, str]:
@@ -122,3 +146,94 @@ def verify_bank_readiness(tenant_id: str, readiness_id: str) -> dict[str, Any] |
         "external_connection_enabled": False,
         "note": "Hash verification checks only the stored record contents. It does not authenticate agreements, bank documents or approvals.",
     }
+
+
+ALLOWED_CONTRACT_FIELDS = {
+    "bank_name", "card_last4", "event_timestamp", "transaction_ref", "amount_minor",
+    "currency", "device_ref", "ip_ref", "recipient_ref", "signal_ids", "risk_band", "case_ref",
+}
+
+
+def _contract_dict(row) -> dict[str, Any]:
+    return {
+        "contract_id": row["contract_id"], "tenant_id": row["tenant_id"],
+        "partner_ref": row["partner_ref"], "contract_ref": row["contract_ref"],
+        "version": row["version"], "purpose": row["purpose"],
+        "purpose_detail": row["purpose_detail"], "authorised_role": row["authorised_role"],
+        "allowed_fields": json.loads(row["allowed_fields_json"]),
+        "retention_days": row["retention_days"], "retention_trigger": row["retention_trigger"],
+        "transmission_channel": row["transmission_channel"],
+        "lawful_basis_status": row["lawful_basis_status"],
+        "data_residency_status": row["data_residency_status"],
+        "external_connection_enabled": bool(row["external_connection_enabled"]),
+        "source_verification": row["source_verification"],
+        "recorded_by": row["recorded_by"], "recorded_at": row["recorded_at"],
+        "record_hash": row["record_hash"],
+    }
+
+
+def create_bank_data_contract(tenant_id: str, data: dict[str, Any], actor: str) -> dict[str, Any]:
+    fields = data["allowed_fields"]
+    if not fields or len(fields) != len(set(fields)):
+        raise ValueError("allowed_fields must contain unique, non-empty fields.")
+    if any(field not in ALLOWED_CONTRACT_FIELDS for field in fields):
+        raise ValueError("The data contract contains a field outside the FINZANJIR minimised allowlist.")
+    contract = {
+        "contract_id": "L14-DC-" + uuid4().hex[:12].upper(),
+        "tenant_id": tenant_id, **data,
+        "allowed_fields": sorted(fields),
+        "external_connection_enabled": False,
+        "source_verification": "operator_supplied_unverified",
+        "recorded_by": actor,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+    }
+    contract["record_hash"] = hashlib.sha256(_canonical(contract).encode("utf-8")).hexdigest()
+    with connect() as db:
+        db.execute(
+            """INSERT INTO bank_data_contracts
+            (contract_id,tenant_id,partner_ref,contract_ref,version,purpose,purpose_detail,
+             authorised_role,allowed_fields_json,retention_days,retention_trigger,
+             transmission_channel,lawful_basis_status,data_residency_status,
+             external_connection_enabled,source_verification,recorded_by,recorded_at,record_hash)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (contract["contract_id"],tenant_id,contract["partner_ref"],contract["contract_ref"],
+             contract["version"],contract["purpose"],contract["purpose_detail"],
+             contract["authorised_role"],_canonical(contract["allowed_fields"]),
+             contract["retention_days"],contract["retention_trigger"],contract["transmission_channel"],
+             contract["lawful_basis_status"],contract["data_residency_status"],0,
+             contract["source_verification"],actor,contract["recorded_at"],contract["record_hash"]),
+        )
+        append_audit(db,tenant_id=tenant_id,event_type="L14DataContractRecorded",actor=actor,
+                     payload={"contract_id":contract["contract_id"],"partner_ref":contract["partner_ref"],
+                              "contract_ref":contract["contract_ref"],"version":contract["version"],
+                              "allowed_field_count":len(fields),"external_connection_enabled":False,
+                              "record_hash":contract["record_hash"]})
+    return contract
+
+
+def list_bank_data_contracts(tenant_id: str, limit: int=50) -> list[dict[str,Any]]:
+    with connect() as db:
+        rows=db.execute("SELECT * FROM bank_data_contracts WHERE tenant_id=? ORDER BY recorded_at DESC LIMIT ?",(tenant_id,limit)).fetchall()
+    return [_contract_dict(row) for row in rows]
+
+
+def get_bank_data_contract(tenant_id: str, contract_id: str) -> dict[str,Any] | None:
+    with connect() as db:
+        row=db.execute("SELECT * FROM bank_data_contracts WHERE tenant_id=? AND contract_id=?",(tenant_id,contract_id)).fetchone()
+    return _contract_dict(row) if row else None
+
+
+def verify_bank_data_contract(tenant_id: str, contract_id: str) -> dict[str,Any] | None:
+    contract=get_bank_data_contract(tenant_id,contract_id)
+    if contract is None: return None
+    supplied=contract.pop("record_hash")
+    calculated=hashlib.sha256(_canonical(contract).encode("utf-8")).hexdigest()
+    import hmac
+    return {"contract_id":contract_id,
+            "record_integrity":"valid" if hmac.compare_digest(supplied,calculated) else "tampered_or_corrupt",
+            "source_documents_authenticated":False,
+            "lawful_basis_approved":False,
+            "data_residency_approved":False,
+            "external_connection_enabled":False,
+            "source_verification":"operator_supplied_unverified",
+            "note":"Hash verification checks the stored metadata only. It does not authenticate bank signatures, legal approval, data-sharing authority or transmission security."}
