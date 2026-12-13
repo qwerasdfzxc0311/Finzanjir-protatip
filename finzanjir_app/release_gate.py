@@ -62,7 +62,7 @@ def evaluate_release_gate(
         ["Authenticated GitHub run and artifact provenance", "Versioned test data and JUnit reports", "Independent reviewer rerun", "Defect/change/retest linkage"])
     add("G-07", "Bank integration and legal authorisation", ["L06", "L14"],
         "BLOCKED" if not bank_profile.get("external_connection_enabled") else "PENDING_REVIEW",
-        "Live bank integration is disabled; written authorisation, approved data contract, sandbox and bank-side approval are outstanding.",
+        "Live bank integration is disabled; synthetic data-contract metadata may exist but no bank signature, lawful basis, data residency, approved field-level contract, security review, sandbox or bank-side acceptance is authenticated.",
         ["Written bank agreement and legal approval", "Field-level data contract", "Security-approved sandbox", "Bank acceptance and operational owner"])
     add("G-08", "Performance, capacity and resilience", ["L07", "L11", "L13", "L15"],
         "BLOCKED" if performance.get("capacity_status") != "certified"
@@ -100,6 +100,10 @@ def evaluate_release_gate(
         "blockers": [gate["gate_id"] for gate in blockers],
         "source_status": architecture.get("source_approval", "unknown"),
         "traceability_requirement_count": traceability.get("requirement_count", 0),
+        "bank_data_contracts_seen": bank_profile.get("data_contracts_recorded", 0),
+        "authenticated_bank_data_contracts": bank_profile.get("data_contracts_source_authenticated", 0),
+        "lawful_basis_approved_data_contracts": bank_profile.get("data_contracts_lawful_basis_approved", 0),
+        "data_residency_approved_contracts": bank_profile.get("data_contracts_residency_approved", 0),
         "ci_records_seen": len(verification_runs),
         "authenticated_ci_records": len(verified_records),
         "storage_backend": storage_backend,
