@@ -25,7 +25,7 @@ from .traceability import get_traceability
 from .verification_evidence import init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
-from .performance import performance_profile, run_synthetic_benchmark
+from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
@@ -1071,6 +1071,11 @@ def bank_integration_readiness_create(request: BankReadinessRequest,tenant: str=
 @app.get("/api/performance/profile")
 def performance_readiness() -> dict[str, Any]:
     return performance_profile()
+
+@app.get("/api/performance/concurrency-benchmark")
+def performance_concurrency_benchmark(workers: int=Query(default=4,ge=1,le=8),iterations: int=Query(default=100,ge=1,le=500)) -> dict[str,Any]:
+    try: return run_synthetic_concurrency_benchmark(workers,iterations)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
 
 @app.get("/api/performance/benchmark")
 def performance_benchmark(iterations: int = Query(default=50,ge=1,le=500)) -> dict[str, Any]:
