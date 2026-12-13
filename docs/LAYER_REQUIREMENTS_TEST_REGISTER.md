@@ -15,3 +15,8 @@ No requirement is marked DALIL BILAN TASDIQLANGAN by this API. CI success proves
 ## 2026-12-13 engineering reconciliation
 
 The repository now maps REQ-001…REQ-024 to exact test function names. Direct mapping is not equivalent to full requirement acceptance. REQ-020 has a mapping-integrity test; REQ-024 has a CI-workflow configuration test. The GitHub branch currently has no branch protection, so these checks are not yet mandatory merge gates. REQ-010/011/012/015/022/023 catalogue coverage labels were corrected to reflect existing synthetic workflows while retaining their production limitations.
+
+
+## L14 implementation increment
+
+The branch adds an auditable, synthetic-only bank integration readiness checklist. Six explicit gates cover agreement, data contract, security review, sandbox, test evidence and operational owner. The checklist does not connect to a bank or grant authority; all entries remain operator-supplied/unverified, and the external connection flag is permanently false in this prototype. L14 is still blocked for live integration pending bank authorisation, approved field-level data contract, security review and independent evidence.
