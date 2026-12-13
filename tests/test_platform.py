@@ -1620,9 +1620,30 @@ def test_l16_harm_metrics_are_denominated_and_fixture_digest_is_reproducible(cli
     assert harm["appeal_upheld_rate"]==0.5
     assert harm["correction_latency_hours_mean"]==3.75
     assert harm["repeat_error_count"]==1 and harm["privacy_incident_count"]==1
+    assert harm["repeat_error_rate"]==pytest.approx(1/3)
+    assert harm["repeat_error_rate_denominator"]==3
+    assert harm["privacy_incident_rate"]==pytest.approx(1/3)
+    assert harm["privacy_incident_rate_denominator"]==3
+    assert harm["correction_latency_hours_median"]==3.75
+    assert harm["correction_latency_hours_p95"]==5
     assert harm["synthetic_recovery_rate"]==0.5
+    assert harm["synthetic_recovery_rate_denominator"]==2
     assert body["cohorts"]["cohort-a"]["harm_indicators"]["appeal_upheld_rate"]==0.5
     assert body["feedback_eligible"] is False
+
+
+def test_l16_kpi_governance_requires_full_specification_before_pilot(client):
+    definitions=client.get("/api/impact/metric-definitions")
+    assert definitions.status_code==200
+    governance=definitions.json()["kpi_governance"]
+    required=governance["required_specification_fields"]
+    assert len(required)==13
+    assert governance["baseline_status"]=="not_available_until_authorised_pilot"
+    assert governance["target_status"]=="must_be_approved_before_pilot"
+    assert governance["acceptance_threshold_status"]=="must_be_approved_before_pilot"
+    assert governance["owner_status"]=="must_be_assigned_in_signed_pilot_charter"
+    assert governance["independent_recalculation"]=="required_for_material_kpis"
+    assert governance["production_kpi_claim"] is False
 
 
 def test_l16_rejects_upheld_appeal_without_submission_and_duplicate_sample_refs(client):
