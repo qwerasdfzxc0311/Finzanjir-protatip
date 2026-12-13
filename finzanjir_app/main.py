@@ -29,7 +29,7 @@ from .performance import performance_profile, run_synthetic_benchmark, run_synth
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
-from .bank_readiness import init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness
+from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS)
 from .release_gate import evaluate_release_gate
 
 app = FastAPI(
@@ -1098,6 +1098,72 @@ class BankReadinessRequest(BaseModel):
         if any(v not in allowed for v in value.values()):
             raise ValueError("Unsupported L14 readiness gate state.")
         return value
+
+class BankDataContractRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    partner_ref: str = Field(min_length=3,max_length=64,pattern=r"^[A-Za-z0-9._:-]+$")
+    contract_ref: str = Field(min_length=3,max_length=64,pattern=r"^[A-Za-z0-9._:-]+$")
+    version: str = Field(min_length=1,max_length=32,pattern=r"^[A-Za-z0-9._+-]+$")
+    purpose: Literal["fraud_signal_exchange","case_routing","citizen_alert","security_incident","other"]
+    purpose_detail: str = Field(min_length=8,max_length=200)
+    authorised_role: Literal["bank_fraud_analyst","bank_security_officer","bank_privacy_officer","finzanjir_case_reviewer","not_assigned"]
+    allowed_fields: list[str] = Field(min_length=1,max_length=12)
+    retention_days: int = Field(gt=0,le=36500,strict=True)
+    retention_trigger: Literal["record_created","case_closed","purpose_ended","incident_closed"]
+    transmission_channel: Literal["not_selected","mTLS_API","SFTP"]
+    lawful_basis_status: Literal["not_assessed","legal_review_required","demo_only"]
+    data_residency_status: Literal["not_assessed","legal_review_required","region_to_be_agreed"]
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+    @field_validator("allowed_fields")
+    @classmethod
+    def validate_minimised_allowlist(cls,value: list[str]) -> list[str]:
+        if len(value)!=len(set(value)):
+            raise ValueError("allowed_fields must be unique.")
+        if any(field not in ALLOWED_CONTRACT_FIELDS for field in value):
+            raise ValueError("Only minimised allowlisted fields are accepted; CVV, OTP, PIN, passwords and full PAN are prohibited.")
+        return value
+
+    @field_validator("purpose_detail")
+    @classmethod
+    def validate_purpose_detail(cls,value: str) -> str:
+        if "@" in value or re.search(r"\\d{7,}",value) or re.search(r"(?i)cvv|otp|pin|password|secret|token",value):
+            raise ValueError("purpose_detail must not contain personal contact details or credential/sensitive-data terms.")
+        return value
+
+
+@app.get("/api/integration/data-contracts")
+def bank_data_contract_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    return {"contracts":list_bank_data_contracts(tenant,limit),"external_connection_enabled":False,"source_verification":"operator_supplied_unverified"}
+
+
+@app.get("/api/integration/data-contracts/{contract_id}")
+def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=get_bank_data_contract(tenant,contract_id)
+    if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
+    return result
+
+
+@app.get("/api/integration/data-contracts/{contract_id}/verify")
+def bank_data_contract_verify(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    result=verify_bank_data_contract(tenant,contract_id)
+    if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
+    return result
+
+
+@app.post("/api/integration/data-contracts",dependencies=[Depends(write_guard)])
+def bank_data_contract_create(request: BankDataContractRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic bank data-contract metadata can be recorded.")
+    try:
+        return create_bank_data_contract(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:
+        from .store import DB_INTEGRITY_ERRORS
+        if isinstance(exc,DB_INTEGRITY_ERRORS):
+            raise HTTPException(409,"This partner/contract/version already exists for this tenant.") from exc
+        raise
+
 
 @app.get("/api/integration/readiness/profile")
 def bank_integration_readiness_profile() -> dict[str,Any]:
