@@ -157,3 +157,16 @@ Each record stores provider/run identifiers, workflow/event/conclusion, exact co
 Important evidence boundary: the API does not fetch or cryptographically verify GitHub Actions. A successful result entered through this API is marked `operator_supplied_unverified`; it is not a GitHub attestation, immutable external artifact, independent reviewer rerun, or proof that the linked requirement passed. The artifact digest is optional and an unattached artifact is shown explicitly. Production writes remain disabled by the existing write guard. The dashboard now lists stored L13 records and lets a reviewer check the stored record hash. It does not create or import GitHub records automatically. A GitHub-authenticated evidence importer, signed artifact provenance and independent reviewer rerun remain future work.
 
 Two API tests cover persistence, retrieval, audit verification, duplicate rejection, synthetic-only input and requirement-ID validation. The tests are mapped to REQ-013, REQ-017 and REQ-019. Do not claim L13 complete: this increment creates the persisted evidence ledger only.
+
+
+## L14 Bank Integration Readiness — auditable checklist increment
+
+Added `finzanjir_app/bank_readiness.py` and tenant-scoped endpoints:
+- `GET /api/integration/readiness/profile`
+- `GET /api/integration/readiness`
+- `GET /api/integration/readiness/{readiness_id}`
+- `POST /api/integration/readiness`
+
+The checklist records six prerequisites from the source architecture: written agreement, field-level data contract, security review, bank sandbox, test evidence and operational owner. Each state is explicitly `missing`, `documented_unverified` or `reviewed_pending_authorisation`. Records are append-only at the API level, tenant-scoped and hash-linked to the audit chain.
+
+Even if every checklist item is marked `reviewed_pending_authorisation`, the result is only `READY_FOR_INDEPENDENT_AND_BANK_APPROVAL`; the system never enables a connection, accepts credentials, transmits customer data or performs bank actions. Source evidence remains operator-supplied and unverified. The live integration remains blocked until written bank/legal/security authorisation and independent verification exist.
