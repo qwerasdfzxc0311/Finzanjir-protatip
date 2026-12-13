@@ -1128,7 +1128,7 @@ class BankDataContractRequest(BaseModel):
     @field_validator("purpose_detail")
     @classmethod
     def validate_purpose_detail(cls,value: str) -> str:
-        if "@" in value or re.search(r"\\d{7,}",value) or re.search(r"(?i)cvv|otp|pin|password|secret|token",value):
+        if "@" in value or re.search(r"\d{7,}",value) or re.search(r"(?i)cvv|otp|pin|password|secret|token",value):
             raise ValueError("purpose_detail must not contain personal contact details or credential/sensitive-data terms.")
         return value
 
