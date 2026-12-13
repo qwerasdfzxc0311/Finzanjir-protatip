@@ -1,0 +1,105 @@
+"""L14 bank-integration readiness register.
+
+This records operator-supplied readiness metadata only. It never creates a bank
+connection, accepts credentials, transmits customer data or enables bank actions.
+"""
+from __future__ import annotations
+import hashlib, json
+from datetime import datetime, timezone
+from typing import Any
+from uuid import uuid4
+from .store import connect, append_audit
+
+ALLOWED_STATES = {"missing", "documented_unverified", "reviewed_pending_authorisation"}
+REQUIRED_GATES = ("agreement", "data_contract", "security_review", "sandbox", "test_evidence", "operational_owner")
+
+def _canonical(value: dict[str, Any]) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+def init_bank_readiness_store() -> None:
+    with connect() as db:
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS bank_readiness (
+          readiness_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          partner_ref TEXT NOT NULL,
+          integration_scope TEXT NOT NULL,
+          gates_json TEXT NOT NULL,
+          open_items_json TEXT NOT NULL,
+          readiness_status TEXT NOT NULL,
+          external_connection_enabled INTEGER NOT NULL DEFAULT 0,
+          source_verification TEXT NOT NULL,
+          recorded_by TEXT NOT NULL,
+          recorded_at TEXT NOT NULL,
+          record_hash TEXT NOT NULL,
+          UNIQUE(tenant_id, partner_ref, integration_scope)
+        );
+        CREATE INDEX IF NOT EXISTS idx_bank_readiness_tenant_time
+        ON bank_readiness(tenant_id, recorded_at DESC);
+        """)
+
+def _normalise_gates(gates: dict[str, str]) -> dict[str, str]:
+    if set(gates) != set(REQUIRED_GATES):
+        raise ValueError("Exactly the six required integration readiness gates must be supplied.")
+    if any(v not in ALLOWED_STATES for v in gates.values()):
+        raise ValueError("Gate values must be missing, documented_unverified or reviewed_pending_authorisation.")
+    return {k: gates[k] for k in REQUIRED_GATES}
+
+def create_bank_readiness(tenant_id: str, data: dict[str, Any], actor: str) -> dict[str, Any]:
+    gates = _normalise_gates(data["gates"])
+    open_items = [k for k,v in gates.items() if v != "reviewed_pending_authorisation"]
+    # Even a fully documented checklist cannot enable a live integration.
+    status = "BLOCKED" if open_items else "READY_FOR_INDEPENDENT_AND_BANK_APPROVAL"
+    record = {
+        "readiness_id": "L14-RD-" + uuid4().hex[:12].upper(),
+        "tenant_id": tenant_id,
+        "partner_ref": data["partner_ref"],
+        "integration_scope": data["integration_scope"],
+        "gates": gates,
+        "open_items": open_items,
+        "readiness_status": status,
+        "external_connection_enabled": False,
+        "source_verification": "operator_supplied_unverified",
+        "recorded_by": actor,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+    }
+    record["record_hash"] = hashlib.sha256(_canonical(record).encode()).hexdigest()
+    with connect() as db:
+        db.execute("""INSERT INTO bank_readiness
+        (readiness_id,tenant_id,partner_ref,integration_scope,gates_json,open_items_json,
+         readiness_status,external_connection_enabled,source_verification,recorded_by,recorded_at,record_hash)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (record["readiness_id"],tenant_id,record["partner_ref"],record["integration_scope"],
+         _canonical(gates),_canonical(open_items),status,0,record["source_verification"],
+         actor,record["recorded_at"],record["record_hash"]))
+        append_audit(db,tenant_id=tenant_id,event_type="L14BankReadinessRecorded",actor=actor,
+          payload={"readiness_id":record["readiness_id"],"partner_ref":record["partner_ref"],
+                   "readiness_status":status,"external_connection_enabled":False,
+                   "record_hash":record["record_hash"]})
+    return record
+
+def _row_dict(row) -> dict[str, Any]:
+    return {"readiness_id":row["readiness_id"],"tenant_id":row["tenant_id"],
+      "partner_ref":row["partner_ref"],"integration_scope":row["integration_scope"],
+      "gates":json.loads(row["gates_json"]),"open_items":json.loads(row["open_items_json"]),
+      "readiness_status":row["readiness_status"],
+      "external_connection_enabled":bool(row["external_connection_enabled"]),
+      "source_verification":row["source_verification"],"recorded_by":row["recorded_by"],
+      "recorded_at":row["recorded_at"],"record_hash":row["record_hash"]}
+
+def list_bank_readiness(tenant_id: str, limit: int=50) -> list[dict[str,Any]]:
+    with connect() as db:
+        rows=db.execute("SELECT * FROM bank_readiness WHERE tenant_id=? ORDER BY recorded_at DESC LIMIT ?",(tenant_id,limit)).fetchall()
+    return [_row_dict(r) for r in rows]
+
+def get_bank_readiness(tenant_id: str, readiness_id: str) -> dict[str,Any] | None:
+    with connect() as db:
+        row=db.execute("SELECT * FROM bank_readiness WHERE tenant_id=? AND readiness_id=?",(tenant_id,readiness_id)).fetchone()
+    return _row_dict(row) if row else None
+
+def readiness_profile() -> dict[str,Any]:
+    return {"layer":"L14","status":"blocked_pending_written_authorisation",
+      "required_gates":list(REQUIRED_GATES),"allowed_gate_states":sorted(ALLOWED_STATES),
+      "external_connection_enabled":False,"credentials_accepted":False,
+      "customer_data_transmission_enabled":False,"bank_actions_enabled":False,
+      "note":"Checklist entries are operator-supplied and unverified. Completing the checklist does not authorise or establish a bank integration."}
