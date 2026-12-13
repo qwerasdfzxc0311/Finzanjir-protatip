@@ -1382,6 +1382,9 @@ def test_l16_synthetic_impact_metrics_have_correct_denominators_and_cohorts(clie
     assert body["overall"]["false_positive_rate"] == 0.5
     assert body["overall"]["false_negative_rate"] == 0.5
     assert body["cohorts"]["group-a"]["sample_count"] == 2
+    assert body["cohorts"]["group-a"]["sample_governance"]["minimum_sample_size_status"]=="not_approved"
+    assert body["cohorts"]["group-a"]["sample_governance"]["comparison_allowed"] is False
+    assert body["cohort_comparison_allowed"] is False
     assert body["feedback_eligible"] is False
     assert body["causal_impact_claim"] is False
 
@@ -1828,6 +1831,10 @@ def test_l16_kpi_governance_requires_full_specification_before_pilot(client):
     assert governance["owner_status"]=="must_be_assigned_in_signed_pilot_charter"
     assert governance["independent_recalculation"]=="required_for_material_kpis"
     assert governance["production_kpi_claim"] is False
+    cohort=definitions.json()["cohort_governance"]
+    assert cohort["minimum_sample_size_status"]=="must_be_approved_before_pilot"
+    assert cohort["comparison_allowed"] is False
+    assert cohort["independent_fairness_review"]=="required_before_any_pilot_comparison"
 
 
 def test_l16_rejects_upheld_appeal_without_submission_and_duplicate_sample_refs(client):
