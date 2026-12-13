@@ -19,7 +19,7 @@ def performance_profile()->dict[str,Any]:
     return {
       "stage":"synthetic_prototype",
       "measurable_now":["in_process_rule_evaluation_latency","bounded_in_process_thread_contention_probe","bounded_database_roundtrip_probe"],
-      "not_measured":["http_server_concurrency","queue_lag","network_latency","peak_memory","multi_instance_capacity","disaster_recovery"],
+      "not_measured":["http_server_concurrency","production_database_throughput","queue_lag","network_latency","peak_memory","multi_instance_capacity","disaster_recovery"],
       "benchmark_max_iterations":500,
       "safe_degradation":"Synthetic database probe writes at most 100 temporary rows per run and deletes them before commit; no business records or audit events are written.",
       "slo_status":"not_defined",
