@@ -323,3 +323,20 @@ Verified code/dashboard commit: `dcb570e4f5ebf3d1c2e3ecf7e82175fd67e6a614`.
 - PR artifact digest: `sha256:7486dcb11355140b26fb878fa80e389d37c8f74fad5d8168032c0971eba03ac4`.
 
 PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production release gates remain blocked.
+
+
+## 2026-12-13 — L16 cohort sample and fairness gate
+
+- Synthetic cohort outputs now carry explicit sample-governance metadata: sample count, minimum-sample threshold status, baseline status, interpretation limits and independent fairness-review requirement.
+- Cohort comparison is always disabled in the prototype. A minimum sample threshold and pilot baseline must be approved before pilot; independent fairness/harm review is required before any cohort comparison. No sensitive-attribute inference is performed.
+- KPI definitions now expose cohort governance status; dashboard states that cohort comparison is not authorised and that the threshold must be approved before pilot.
+- Synthetic confusion-matrix and harm metrics remain descriptive only; no causal impact, model calibration or real-world harm reduction is claimed.
+
+Verified code/dashboard commit: `c2e33fec47f8afc5dea19fd0ea36b7a81d64cb33`.
+- Actions #588 (push) and #589 (pull request) both passed dashboard JavaScript syntax.
+- SQLite: 79 passed, 3 warnings.
+- PostgreSQL: 79 passed, 3 warnings.
+- Push artifact digest: `sha256:a91807144f67deaf244f1c468e164d8200af8d81f5ad43a333af9324fd05cb0d`.
+- PR artifact digest: `sha256:b06ae3480ab064b4208b065dd4f1407f11f3197b583924a8f82793ae2465a061`.
+
+PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot/production release gates remain blocked.
