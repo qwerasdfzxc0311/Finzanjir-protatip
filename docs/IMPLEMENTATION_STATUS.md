@@ -225,3 +225,39 @@ Verified code commit: `0dd3d6ef3b84e489467beb122400a1c4ddaca8b6`.
 - PR artifact digest: `sha256:5bb1ace73f1dd68fe2cf757df62a6cad66097e065ea3539e0271a74c934df157`.
 
 The artifact manifests are unsigned CI execution metadata, not authenticated GitHub attestations or independent reviewer reports. Branch protection remains disabled; PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment was performed.
+
+
+## 2026-12-13 — L14/L15/L16 evidence and dashboard increment
+
+### L14 — bank integration readiness record integrity
+- Added `verify_bank_readiness` and read-only `GET /api/integration/readiness/{readiness_id}/verify`.
+- The endpoint recomputes the stored readiness record hash and returns `valid` or `tampered_or_corrupt`. It explicitly reports `source_documents_authenticated=false` and never enables a connection.
+- Added regression coverage for valid records, tamper detection and the server-pinned synthetic demo tenant. The demo tenant intentionally ignores caller-supplied tenant headers; this is not a production tenant-isolation proof.
+
+### L15 — bounded concurrency probe
+- Added `run_synthetic_concurrency_benchmark` and `GET /api/performance/concurrency-benchmark?workers=1..8&iterations=1..500`.
+- Reports wall-clock duration, per-operation min/median/P95/max/mean, worker durations and approximate throughput. The probe writes no database or audit records.
+- It measures only in-process Python thread contention. It is not an ASGI/HTTP, database, network, queue, multi-instance, saturation or recovery test; no SLO or capacity certification is claimed.
+
+### L16 — KPI governance and harm denominators
+- Expanded synthetic harm outputs with repeat-error rate and denominator, privacy-incident rate and denominator, correction-latency median/P95 and explicit recovery denominator.
+- Added a 13-field KPI specification contract covering objective, definition, formula/unit, population/denominator, exclusions, source/timestamp, period, baseline, target/acceptance threshold, version/environment, owner, evidence and limitations.
+- Baseline remains unavailable until an authorised pilot; targets and acceptance thresholds must be approved before pilot; independent recalculation is required for material KPIs. No real-world harm-reduction claim is made.
+
+### Dashboard integration
+- L14 records now expose a hash-integrity verification control.
+- L15 panel now runs both sequential and bounded multi-thread synthetic benchmarks.
+- L16 panel displays harm denominators and KPI governance status.
+
+### Verification
+Code/dashboard commit: `310a0d3f10f624d048e89d46608ae47bf261344a`.
+- Actions #529 (push) and #530 (pull request) both passed.
+- Dashboard JavaScript syntax passed.
+- SQLite: 74 passed, 3 warnings.
+- PostgreSQL: 74 passed, 3 warnings.
+- Push artifact digest: `sha256:bfa07eda8c3df02764f799101e5c5c611f71929af11d7f76a45fc31fdddd3a0e`.
+- PR artifact digest: `sha256:9e91faf7c33e23b0cf5c93dece97debcd96032f10df546180b5855353ab3f9f9`.
+- The earlier #525/#526 run exposed an incorrect test assumption about tenant selection in demo mode; the test was corrected to assert the documented server-pinned demo behavior. The corrected #527/#528 run passed 74 tests on both backends, and #529/#530 revalidated the dashboard-integrated changes.
+- CI artifacts are retained for 30 days. These are unsigned test-run artifacts, not signed attestations or independent review. GitHub documentation advises against attesting frequent test-only builds; artifact attestations should be reserved for release artifacts intended for consumers.
+
+PR #1 remains Draft/open/unmerged. No merge, main-branch write or Render deployment was performed. Pilot and production release gates remain blocked.
