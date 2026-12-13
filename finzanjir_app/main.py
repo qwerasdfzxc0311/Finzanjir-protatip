@@ -30,6 +30,7 @@ from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 from .bank_readiness import init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile
+from .release_gate import evaluate_release_gate
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -1134,3 +1135,19 @@ def access_evaluate(request: AccessEvaluationRequest) -> dict[str, Any]:
 @app.get("/api/access/fields/{role}/{resource}")
 def access_field_policy(role: str,resource: str) -> dict[str, Any]:
     return visible_fields(role,resource)
+
+
+# Cross-layer release assessment. Read-only: it never authorises deployment or bank actions.
+@app.get("/api/release/gate")
+def release_gate(target: Literal["pilot", "production"] = "pilot", tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return evaluate_release_gate(
+        target,
+        architecture=get_layer_architecture(),
+        access_policy=get_access_policy(),
+        bank_profile=readiness_profile(),
+        performance=performance_profile(),
+        impact=metric_definitions(),
+        traceability=get_traceability(),
+        verification_runs=list_verification_runs(tenant),
+        storage_backend=storage_backend(),
+    )
