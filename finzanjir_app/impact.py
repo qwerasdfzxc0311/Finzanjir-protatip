@@ -62,12 +62,28 @@ def evaluate_synthetic_impact(rows:list[dict[str,Any]])->dict[str,Any]:
     canonical=json.dumps(rows,ensure_ascii=False,sort_keys=True,separators=(",",":"))
     groups:dict[str,list[dict[str,Any]]]=defaultdict(list)
     for row in rows: groups[row["cohort"]].append(row)
+    cohort_results={}
+    for name,items in sorted(groups.items()):
+        cohort_results[name]={
+          **_metrics(items),
+          "harm_indicators":_harm_metrics(items),
+          "sample_governance":{
+            "sample_count":len(items),
+            "minimum_sample_size_status":"not_approved",
+            "baseline_status":"not_available",
+            "comparison_allowed":False,
+            "interpretation":"descriptive_synthetic_only",
+            "independent_fairness_review":"required_before_any_pilot_comparison",
+          },
+        }
     return {
       "evaluation_type":"synthetic_test_fixture_only",
       "fixture_digest_sha256":sha256(canonical.encode("utf-8")).hexdigest(),
       "overall":_metrics(rows),
       "harm_indicators":_harm_metrics(rows),
-      "cohorts":{name:{**_metrics(items),"harm_indicators":_harm_metrics(items)} for name,items in sorted(groups.items())},
+      "cohorts":cohort_results,
+      "cohort_comparison_allowed":False,
+      "cohort_comparison_status":"not_authorised_without_approved_sample_threshold_baseline_and_independent_fairness_review",
       "ground_truth_quality":"synthetic_fixture_label_not_authoritative",
       "feedback_eligible":False,"rule_calibration_performed":False,
       "causal_impact_claim":False,"harm_review_required":True,
@@ -97,6 +113,13 @@ def metric_definitions()->dict[str,Any]:
         "synthetic_recovery_rate":"Synthetic recovered outcomes / synthetic known bank outcomes."
       },
       "zero_denominator":"Rate is null when its denominator is zero; never silently report zero.",
+      "cohort_governance":{
+        "minimum_sample_size_status":"must_be_approved_before_pilot",
+        "baseline_status":"not_available_until_authorised_pilot",
+        "comparison_allowed":False,
+        "independent_fairness_review":"required_before_any_pilot_comparison",
+        "sensitive_attribute_inference":"not_performed",
+      },
       "kpi_governance":{
         "required_specification_fields":[
           "name_and_objective","definition","formula_and_unit","population_and_denominator",
