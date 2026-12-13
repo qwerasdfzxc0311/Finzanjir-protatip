@@ -5,6 +5,7 @@ This measures only local rule evaluation latency; it is not a load test or SLO.
 from __future__ import annotations
 from statistics import median
 import math
+import json
 from time import perf_counter_ns
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
