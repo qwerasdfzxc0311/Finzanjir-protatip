@@ -1546,3 +1546,39 @@ def test_l14_bank_integration_readiness_rejects_non_synthetic_and_incomplete_gat
     base["synthetic"]=True
     base["gates"].pop("operational_owner")
     assert client.post("/api/integration/readiness",headers=HEADERS,json=base).status_code==422
+
+
+def test_l16_harm_metrics_are_denominated_and_fixture_digest_is_reproducible(client):
+    payload={"synthetic":True,"samples":[
+      {"sample_ref":"SYN-HARM-001","cohort":"cohort-a","synthetic_truth":True,"predicted_alert":True,
+       "appeal_submitted":True,"appeal_upheld":True,"correction_latency_hours":2.5,
+       "repeat_error":False,"privacy_incident":False,"bank_outcome":"synthetic_recovered"},
+      {"sample_ref":"SYN-HARM-002","cohort":"cohort-a","synthetic_truth":False,"predicted_alert":True,
+       "appeal_submitted":True,"appeal_upheld":False,"correction_latency_hours":5,
+       "repeat_error":True,"privacy_incident":True,"bank_outcome":"synthetic_not_recovered"},
+      {"sample_ref":"SYN-HARM-003","cohort":"cohort-b","synthetic_truth":False,"predicted_alert":False}
+    ]}
+    first=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json=payload)
+    second=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json=payload)
+    assert first.status_code==200 and second.status_code==200
+    body=first.json()
+    assert body["fixture_digest_sha256"]==second.json()["fixture_digest_sha256"]
+    harm=body["harm_indicators"]
+    assert harm["appeals_submitted"]==2 and harm["appeals_upheld"]==1
+    assert harm["appeal_upheld_rate"]==0.5
+    assert harm["correction_latency_hours_mean"]==3.75
+    assert harm["repeat_error_count"]==1 and harm["privacy_incident_count"]==1
+    assert harm["synthetic_recovery_rate"]==0.5
+    assert body["cohorts"]["cohort-a"]["harm_indicators"]["appeal_upheld_rate"]==0.5
+    assert body["feedback_eligible"] is False
+
+
+def test_l16_rejects_upheld_appeal_without_submission_and_duplicate_sample_refs(client):
+    base={"synthetic":True,"samples":[
+      {"sample_ref":"SYN-HARM-DUP-01","cohort":"demo","synthetic_truth":True,"predicted_alert":True,
+       "appeal_upheld":True}
+    ]}
+    assert client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json=base).status_code==422
+    base["samples"].append(dict(base["samples"][0],appeal_submitted=True,appeal_upheld=False))
+    base["samples"][0]["appeal_submitted"]=True
+    assert client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json=base).status_code==422
