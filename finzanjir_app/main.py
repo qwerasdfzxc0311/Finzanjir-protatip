@@ -22,6 +22,7 @@ from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
+from .verification_evidence import init_verification_store, create_verification_run, list_verification_runs, get_verification_run
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark
@@ -44,6 +45,7 @@ def startup() -> None:
     init_validation_store()
     init_governance_store()
     init_knowledge_store()
+    init_verification_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -478,6 +480,67 @@ def shadow_evaluate_signals(request: ShadowSignalScenarioRequest) -> dict[str, A
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
+
+
+class VerificationRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    run_id: int = Field(gt=0, strict=True)
+    run_number: int = Field(gt=0, strict=True)
+    workflow_name: str = Field(min_length=3, max_length=120, pattern=r"^[A-Za-z0-9 ._:/-]+$")
+    event_name: Literal["push", "pull_request", "workflow_dispatch"]
+    conclusion: Literal["success", "failure", "cancelled", "neutral", "timed_out", "action_required"]
+    commit_sha: str = Field(pattern=r"^[a-f0-9]{40}$")
+    branch_name: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9._/-]+$")
+    environment_fingerprint: str = Field(min_length=5, max_length=120, pattern=r"^[A-Za-z0-9._:+/-]+$")
+    test_summary: dict[str, int | bool] = Field(min_length=1, max_length=10)
+    requirement_ids: list[str] = Field(default_factory=list, max_length=24)
+    artifact_digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    artifact_status: Literal["attached", "not_attached", "unavailable"] = "not_attached"
+    actor: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")
+
+    @field_validator("requirement_ids")
+    @classmethod
+    def validate_requirement_ids(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("Requirement IDs must be unique.")
+        if any(not re.fullmatch(r"REQ-(?:00[1-9]|0[12][0-9]|024)", item) for item in value):
+            raise ValueError("Only REQ-001 through REQ-024 identifiers are accepted.")
+        return value
+
+    @field_validator("test_summary")
+    @classmethod
+    def validate_test_summary(cls, value: dict[str, int | bool]) -> dict[str, int | bool]:
+        if not value or any(not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key) for key in value):
+            raise ValueError("Test summary keys must be short lowercase identifiers.")
+        if any(type(item) not in (int, bool) or (type(item) is int and item < 0) for item in value.values()):
+            raise ValueError("Test summary values must be non-negative integers or booleans.")
+        return value
+
+
+@app.get("/api/verification/runs")
+def verification_run_list(limit: int = Query(default=50, ge=1, le=100), tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    return {"records": list_verification_runs(tenant, limit), "source_authentication": "not_verified", "data_mode": "synthetic"}
+
+@app.get("/api/verification/runs/{evidence_id}")
+def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = get_verification_run(tenant, evidence_id)
+    if result is None:
+        raise HTTPException(404, "Verification evidence not found in this tenant.")
+    return result
+
+@app.post("/api/verification/runs", dependencies=[Depends(write_guard)])
+def verification_run_create(request: VerificationRunRequest, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic CI metadata can be recorded in this prototype.")
+    try:
+        return create_verification_run(tenant, request.model_dump(exclude={"synthetic", "actor"}), request.actor)
+    except Exception as exc:
+        # Duplicate provider/run IDs are rejected; no upsert or overwrite is allowed.
+        from .store import DB_INTEGRITY_ERRORS
+        if isinstance(exc, DB_INTEGRITY_ERRORS):
+            raise HTTPException(409, "This workflow run is already recorded for this tenant.") from exc
+        raise
 
 @app.get("/api/traceability")
 def requirement_traceability() -> dict[str, Any]:
