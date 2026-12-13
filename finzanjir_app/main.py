@@ -1077,6 +1077,19 @@ class SyntheticImpactSample(BaseModel):
     cohort: str = Field(min_length=2,max_length=40,pattern=r"^[a-z0-9._-]+$")
     synthetic_truth: StrictBool
     predicted_alert: StrictBool
+    appeal_submitted: StrictBool = False
+    appeal_upheld: StrictBool = False
+    correction_latency_hours: float | None = Field(default=None,ge=0,le=8760)
+    repeat_error: StrictBool = False
+    privacy_incident: StrictBool = False
+    bank_outcome: Literal["unknown","not_applicable","synthetic_recovered","synthetic_not_recovered"] = "unknown"
+
+    @field_validator("appeal_upheld")
+    @classmethod
+    def upheld_requires_submission(cls,value: bool,info):
+        if value and not info.data.get("appeal_submitted",False):
+            raise ValueError("An upheld appeal must also be marked as submitted.")
+        return value
 
 class SyntheticImpactRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -1091,7 +1104,7 @@ def impact_metric_definitions() -> dict[str, Any]:
 def impact_evaluate_synthetic(request: SyntheticImpactRequest) -> dict[str, Any]:
     if request.synthetic is not True:
         raise HTTPException(400,"Only synthetic impact fixtures are accepted.")
-    rows=[x.model_dump(exclude={"sample_ref"}) for x in request.samples]
+    rows=[x.model_dump() for x in request.samples]
     return evaluate_synthetic_impact(rows)
 
 
