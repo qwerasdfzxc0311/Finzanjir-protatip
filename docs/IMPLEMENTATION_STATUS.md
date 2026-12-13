@@ -284,3 +284,23 @@ Verified code/dashboard commit: `588107c8c6fa53a40d881ec126cb4f9290c906a2`.
 - PR artifact digest: `sha256:1e4d5cff7462ef3ca8dd9c1267a8b7ae61d06ae8331df68798b63b8081eff2a6`.
 
 This is synthetic traceability evidence, not a signed GitHub attestation or independent reviewer approval. Artifact retention is 30 days. PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot and production release gates remain blocked.
+
+
+## 2026-12-13 — L14 minimised bank data-contract registry
+
+Based on the dossier's integration/security requirements, each data category must have an agreed purpose, authorised role, retention period, transmission channel and archive/deletion handling; the current prototype must not be represented as live bank integration. Added a versioned synthetic contract-metadata registry:
+- `POST /api/integration/data-contracts`, `GET /api/integration/data-contracts`, `GET /api/integration/data-contracts/{contract_id}`, and `GET /api/integration/data-contracts/{contract_id}/verify`.
+- Captures partner/contract/version, purpose and purpose detail, authorised role, allowlisted fields, retention days/trigger, proposed channel, lawful-basis status and data-residency status.
+- Field allowlist currently includes bank name, card last four, event timestamp, transaction reference, amount minor units, currency, and pseudonymous device/IP/recipient/signal/risk/case references. CVV, OTP, PIN, passwords, secrets, tokens and full PAN are not accepted.
+- Duplicate contract versions are rejected. Stored record hashes are verifiable and each creation is audited.
+- Contract profile is included in the cross-layer release gate. A recorded contract is not authenticated approval; lawful basis, residency, bank signature and external connection remain false/disabled.
+- Dashboard now supports creating and verifying minimised contract metadata.
+
+Verified code checkpoint: `1372cbeba98a7e8fcd7384feddcb88b074de57ec`.
+- Actions #562 (push) and #563 (pull request) both passed dashboard JavaScript syntax.
+- SQLite: 78 passed, 3 warnings.
+- PostgreSQL: 78 passed, 3 warnings.
+- Push artifact digest: `sha256:f5800ab1f7d6a87542eb8781d64f96c44e92cd442932bffa530e5f80184b2d78`.
+- PR artifact digest: `sha256:354e7ffb4b504682e0e7ee64d122771f707c2c86a9db8dfa95621df487f5e588`.
+
+No bank API, credentials, live data exchange, mTLS session or legal approval was configured. PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot/production remain blocked.
