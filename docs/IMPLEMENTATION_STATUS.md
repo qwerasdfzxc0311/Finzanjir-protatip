@@ -207,3 +207,21 @@ Verified branch commit: `4fdc3d74ee82d057469ba8fd69b5aaa1e8c022c0`.
 - PR artifact digest: `sha256:cfaed7b769345d5aa06debb83539b3df79481c6e5a7105a295a16c90ad0e1fd0`.
 
 These artifacts improve repeatability and preserve test output; they are not signed attestations, do not authenticate external sources, and do not establish independent evaluation. Branch protection remains disabled. PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment was performed.
+
+
+## Cross-layer pilot/production release evidence gate — verified 2026-12-13
+
+Added `finzanjir_app/release_gate.py` and read-only `GET /api/release/gate?target=pilot|production`. The evaluator composes the 16-layer architecture, access policy, L14 readiness profile, L15 performance profile, L16 metric definitions, REQ→TEST traceability, L13 evidence records and storage backend into explicit release blockers. The dashboard now renders the pilot blockers and required evidence.
+
+The gate is intentionally conservative and currently returns `BLOCKED` for both pilot and production. It does not deploy, merge, enforce GitHub branch protection or enable any external connection. Production PostgreSQL configuration alone does not satisfy the durability gate; verified backup/restore, tenant isolation and operations acceptance are still required.
+
+Verified code commit: `0dd3d6ef3b84e489467beb122400a1c4ddaca8b6`.
+- Actions #507 (push) and #508 (pull request) both passed.
+- Dashboard JavaScript syntax passed.
+- SQLite: 71 passed, 3 warnings.
+- PostgreSQL: 71 passed, 3 warnings.
+- Both runs uploaded CI manifest and JUnit artifacts.
+- Push artifact digest: `sha256:5aaf093e327111d9c77b3b52c4bfe0a80a7cf5f46c5ea675493f5c9230c160c9`.
+- PR artifact digest: `sha256:5bb1ace73f1dd68fe2cf757df62a6cad66097e065ea3539e0271a74c934df157`.
+
+The artifact manifests are unsigned CI execution metadata, not authenticated GitHub attestations or independent reviewer reports. Branch protection remains disabled; PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment was performed.
