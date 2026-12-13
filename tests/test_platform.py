@@ -1329,6 +1329,37 @@ def test_l15_bounded_performance_benchmark_is_read_only_and_reports_limits(clien
     assert client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"] == before
 
 
+def test_l15_storage_roundtrip_probe_cleans_synthetic_rows_and_is_write_guarded(client,monkeypatch):
+    result=client.post("/api/performance/storage-benchmark",headers=HEADERS,json={
+      "synthetic":True,"iterations":25,"actor":"demo-performance-operator"
+    })
+    assert result.status_code==200
+    body=result.json()
+    assert body["operation"]=="synthetic_database_insert_select_delete_roundtrip"
+    assert body["iterations"]==25 and body["rows_read"]==25
+    assert body["storage_backend"] in {"sqlite","postgresql"}
+    assert body["cleanup_verified"] is True
+    assert body["business_records_written"]==0
+    assert body["audit_events_written"]==0
+    assert body["measurement_persisted"] is False
+    assert body["database_capacity_certified"] is False
+    assert body["http_load_test"] is False
+    with connect() as db:
+        remaining=db.execute("SELECT COUNT(*) AS n FROM finzanjir_l15_probe_rows").fetchone()["n"]
+    assert remaining==0
+    assert client.post("/api/performance/storage-benchmark",headers=HEADERS,json={
+      "synthetic":True,"iterations":101,"actor":"demo-performance-operator"
+    }).status_code==422
+    assert client.post("/api/performance/storage-benchmark",headers=HEADERS,json={
+      "synthetic":False,"iterations":5,"actor":"demo-performance-operator"
+    }).status_code==400
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE","production")
+    blocked=client.post("/api/performance/storage-benchmark",headers=HEADERS,json={
+      "synthetic":True,"iterations":5,"actor":"demo-performance-operator"
+    })
+    assert blocked.status_code==503
+
+
 def test_l16_synthetic_impact_metrics_have_correct_denominators_and_cohorts(client):
     response=client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json={
         "synthetic":True,
