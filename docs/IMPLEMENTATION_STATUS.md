@@ -170,3 +170,24 @@ Added `finzanjir_app/bank_readiness.py` and tenant-scoped endpoints:
 The checklist records six prerequisites from the source architecture: written agreement, field-level data contract, security review, bank sandbox, test evidence and operational owner. Each state is explicitly `missing`, `documented_unverified` or `reviewed_pending_authorisation`. Records are append-only at the API level, tenant-scoped and hash-linked to the audit chain.
 
 Even if every checklist item is marked `reviewed_pending_authorisation`, the result is only `READY_FOR_INDEPENDENT_AND_BANK_APPROVAL`; the system never enables a connection, accepts credentials, transmits customer data or performs bank actions. Source evidence remains operator-supplied and unverified. The live integration remains blocked until written bank/legal/security authorisation and independent verification exist.
+
+
+## 2026-12-13 — L14 readiness and L16 harm-measurement expansion
+
+L14:
+- Added `finzanjir_app/bank_readiness.py` with persisted, tenant-scoped readiness records and audit-chain events.
+- APIs: `GET /api/integration/readiness/profile`, `GET /api/integration/readiness`, `GET /api/integration/readiness/{readiness_id}`, `POST /api/integration/readiness`.
+- Six readiness gates: written agreement, data contract, security review, sandbox, test evidence and operational owner. Each gate records missing, documented-unverified or reviewed-pending-authorisation.
+- Even when all gates are marked reviewed-pending-authorisation, the result is only ready for independent and bank approval. External connection, credentials, customer-data transfer and bank actions remain disabled.
+- Dashboard includes the L14 checklist and saved record view. Entries remain operator-supplied and unverified.
+
+L15:
+- Corrected p95 to the nearest-rank percentile formula. Benchmark remains bounded to 1–500 in-process synthetic rule evaluations and read-only.
+- HTTP concurrency, database throughput, queue lag, memory, saturation, multi-instance capacity, disaster recovery and SLOs remain unmeasured. No capacity certification is claimed.
+
+L16:
+- Expanded synthetic-only measurement to include appeal submissions/upheld appeals, correction latency, repeat-error counts, privacy-incident counts and synthetic bank recovery outcomes, overall and by cohort.
+- Added explicit denominators and deterministic SHA-256 fixture digest. Duplicate sample references are rejected; an upheld appeal requires a submitted appeal.
+- No real-world labels, pilot baseline, causal effect, calibration or recovery performance is claimed.
+
+All these changes remain on `implementation/research-validation-gate-v1`. CI must pass on the final branch SHA before the increment is considered verified. PR #1 remains Draft/unmerged; Render/main is not changed.
