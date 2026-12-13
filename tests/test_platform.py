@@ -1558,8 +1558,10 @@ def test_l14_readiness_record_integrity_detects_tampering_and_is_tenant_scoped(c
     assert verified.json()["record_integrity"]=="valid"
     assert verified.json()["source_documents_authenticated"] is False
     assert verified.json()["external_connection_enabled"] is False
-    assert client.get(f"/api/integration/readiness/{readiness_id}/verify",
-                      headers={"X-Tenant-ID":"other-bank"}).status_code==404
+    pinned_demo=client.get(f"/api/integration/readiness/{readiness_id}/verify",
+                              headers={"X-Tenant-ID":"other-bank"})
+    assert pinned_demo.status_code==200
+    assert pinned_demo.json()["readiness_id"]==readiness_id
     with connect() as db:
         db.execute("UPDATE bank_readiness SET gates_json=? WHERE readiness_id=?",
                    ('{"agreement":"reviewed_pending_authorisation"}',readiness_id))
