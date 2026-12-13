@@ -304,3 +304,22 @@ Verified code checkpoint: `1372cbeba98a7e8fcd7384feddcb88b074de57ec`.
 - PR artifact digest: `sha256:354e7ffb4b504682e0e7ee64d122771f707c2c86a9db8dfa95621df487f5e588`.
 
 No bank API, credentials, live data exchange, mTLS session or legal approval was configured. PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot/production remain blocked.
+
+
+## 2026-12-13 — L15 bounded database roundtrip probe
+
+Added `run_storage_roundtrip_benchmark` and `POST /api/performance/storage-benchmark`.
+- Accepts only synthetic requests and at most 100 rows per run; mutating route is protected by the existing write guard and returns 503 outside demo mode.
+- Measures insert latency distribution (min/median/P95/max/mean), select total, delete total, elapsed time and approximate insert throughput on the configured SQLite or PostgreSQL backend.
+- Uses a unique run ID, verifies the exact row count, deletes the synthetic rows before transaction commit and verifies no rows remain. It does not write business records or audit events and does not persist the measurement result.
+- Dashboard now exposes the database roundtrip probe beside sequential and multi-thread rule benchmarks.
+- This is a bounded database roundtrip probe, not an HTTP/ASGI load test, production database throughput certification, connection-pool test, queue test, network saturation test, multi-instance test or failover/DR test. Production SLO remains undefined and capacity remains uncertified.
+
+Verified code/dashboard commit: `dcb570e4f5ebf3d1c2e3ecf7e82175fd67e6a614`.
+- Actions #580 (push) and #581 (pull request) both passed dashboard JavaScript syntax.
+- SQLite: 79 passed, 3 warnings.
+- PostgreSQL: 79 passed, 3 warnings.
+- Push artifact digest: `sha256:86196119cde7be65cea978864e24c279ac11893b5b7b84f6f453d66ee3bc9214`.
+- PR artifact digest: `sha256:7486dcb11355140b26fb878fa80e389d37c8f74fad5d8168032c0971eba03ac4`.
+
+PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production release gates remain blocked.
