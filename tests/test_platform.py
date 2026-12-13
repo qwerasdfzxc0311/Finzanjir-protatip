@@ -1579,6 +1579,27 @@ def test_l14_bank_integration_readiness_rejects_non_synthetic_and_incomplete_gat
     assert client.post("/api/integration/readiness",headers=HEADERS,json=base).status_code==422
 
 
+def test_l15_bounded_concurrency_probe_is_synthetic_and_has_no_side_effects(client):
+    audit_before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
+    result=client.get("/api/performance/concurrency-benchmark?workers=4&iterations=80")
+    assert result.status_code==200
+    body=result.json()
+    assert body["operation"]=="synthetic_rule_evaluation_thread_contention"
+    assert body["active_workers"]==4
+    assert body["iterations"]==80
+    assert body["storage_writes"]==0
+    assert body["audit_events_written"]==0
+    assert body["http_load_test"] is False
+    assert body["database_load_test"] is False
+    assert body["capacity_certified"] is False
+    assert body["latency_ms"]["min"]>=0
+    assert body["latency_ms"]["p95"]>=body["latency_ms"]["min"]
+    assert len(body["worker_elapsed_ms"])==4
+    assert client.get("/api/performance/concurrency-benchmark?workers=9&iterations=10").status_code==422
+    assert client.get("/api/performance/concurrency-benchmark?workers=2&iterations=501").status_code==422
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]==audit_before
+
+
 def test_l16_harm_metrics_are_denominated_and_fixture_digest_is_reproducible(client):
     payload={"synthetic":True,"samples":[
       {"sample_ref":"SYN-HARM-001","cohort":"cohort-a","synthetic_truth":True,"predicted_alert":True,
