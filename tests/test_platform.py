@@ -1354,7 +1354,8 @@ def test_l15_storage_roundtrip_probe_cleans_synthetic_rows_and_is_write_guarded(
       "synthetic":False,"iterations":5,"actor":"demo-performance-operator"
     }).status_code==400
     monkeypatch.setenv("FINZANJIR_AUTH_MODE","production")
-    blocked=client.post("/api/performance/storage-benchmark",headers=HEADERS,json={
+    monkeypatch.setenv("FINZANJIR_TENANT_KEYS",'{"demo-key":"demo-bank"}')
+    blocked=client.post("/api/performance/storage-benchmark",headers={**HEADERS,"X-API-Key":"demo-key"},json={
       "synthetic":True,"iterations":5,"actor":"demo-performance-operator"
     })
     assert blocked.status_code==503
