@@ -22,7 +22,7 @@ from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
-from .verification_evidence import init_verification_store, create_verification_run, list_verification_runs, get_verification_run
+from .verification_evidence import init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark
@@ -525,6 +525,13 @@ def verification_run_list(limit: int = Query(default=50, ge=1, le=100), tenant: 
 @app.get("/api/verification/runs/{evidence_id}")
 def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = get_verification_run(tenant, evidence_id)
+    if result is None:
+        raise HTTPException(404, "Verification evidence not found in this tenant.")
+    return result
+
+@app.get("/api/verification/runs/{evidence_id}/verify")
+def verification_run_verify(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    result = verify_verification_run(tenant, evidence_id)
     if result is None:
         raise HTTPException(404, "Verification evidence not found in this tenant.")
     return result
