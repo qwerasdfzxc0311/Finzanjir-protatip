@@ -1587,3 +1587,24 @@ def test_l16_rejects_upheld_appeal_without_submission_and_duplicate_sample_refs(
     base["samples"].append(dict(base["samples"][0],appeal_submitted=True,appeal_upheld=False))
     base["samples"][0]["appeal_submitted"]=True
     assert client.post("/api/impact/evaluate-synthetic",headers=HEADERS,json=base).status_code==422
+
+
+def test_cross_layer_release_gate_blocks_pilot_until_external_evidence_is_verified(client):
+    before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
+    pilot=client.get("/api/release/gate?target=pilot",headers=HEADERS)
+    assert pilot.status_code==200
+    body=pilot.json()
+    assert body["decision"]=="BLOCKED"
+    assert body["release_allowed"] is False
+    assert body["bank_integration_enabled"] is False
+    assert body["customer_data_processing_allowed"] is False
+    assert body["bank_actions_allowed"] is False
+    assert {"G-03","G-04","G-06","G-07","G-08","G-09","G-10"}.issubset(set(body["blockers"]))
+    assert body["authenticated_ci_records"]==0
+    assert body["traceability_requirement_count"]==24
+    production=client.get("/api/release/gate?target=production",headers=HEADERS)
+    assert production.status_code==200
+    assert production.json()["decision"]=="BLOCKED"
+    assert "G-11" in production.json()["blockers"]
+    assert client.get("/api/release/gate?target=unknown",headers=HEADERS).status_code==422
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]==before
