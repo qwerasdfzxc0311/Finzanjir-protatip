@@ -1627,6 +1627,66 @@ def test_l14_bank_integration_readiness_is_audited_and_never_enables_connection(
     assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
 
 
+def test_l14_bank_data_contract_is_minimised_versioned_and_hash_verified(client):
+    payload={
+      "synthetic":True,"partner_ref":"SYN-BANK-CONTRACT-001","contract_ref":"DATA-EXCHANGE-001",
+      "version":"v1","purpose":"fraud_signal_exchange",
+      "purpose_detail":"Exchange minimised synthetic fraud signal metadata for authorised review.",
+      "authorised_role":"bank_fraud_analyst",
+      "allowed_fields":["bank_name","card_last4","event_timestamp","transaction_ref","amount_minor","currency"],
+      "retention_days":90,"retention_trigger":"purpose_ended","transmission_channel":"mTLS_API",
+      "lawful_basis_status":"legal_review_required","data_residency_status":"region_to_be_agreed",
+      "actor":"demo-contract-operator"
+    }
+    created=client.post("/api/integration/data-contracts",headers=HEADERS,json=payload)
+    assert created.status_code==200
+    body=created.json()
+    assert body["external_connection_enabled"] is False
+    assert body["source_verification"]=="operator_supplied_unverified"
+    assert "card_last4" in body["allowed_fields"]
+    assert "cvv" not in body["allowed_fields"] and "otp" not in body["allowed_fields"]
+    listed=client.get("/api/integration/data-contracts",headers=HEADERS).json()
+    assert any(x["contract_id"]==body["contract_id"] for x in listed["contracts"])
+    detail=client.get(f"/api/integration/data-contracts/{body['contract_id']}",headers=HEADERS)
+    assert detail.status_code==200
+    integrity=client.get(f"/api/integration/data-contracts/{body['contract_id']}/verify",headers=HEADERS)
+    assert integrity.status_code==200
+    assert integrity.json()["record_integrity"]=="valid"
+    assert integrity.json()["source_documents_authenticated"] is False
+    assert integrity.json()["lawful_basis_approved"] is False
+    assert integrity.json()["data_residency_approved"] is False
+    with connect() as db:
+        db.execute("UPDATE bank_data_contracts SET allowed_fields_json=? WHERE contract_id=?",
+                   ('["bank_name","cvv"]',body["contract_id"]))
+    tampered=client.get(f"/api/integration/data-contracts/{body['contract_id']}/verify",headers=HEADERS)
+    assert tampered.json()["record_integrity"]=="tampered_or_corrupt"
+    assert tampered.json()["external_connection_enabled"] is False
+
+
+def test_l14_bank_data_contract_rejects_sensitive_fields_non_synthetic_and_duplicate_version(client):
+    base={
+      "synthetic":True,"partner_ref":"SYN-BANK-CONTRACT-002","contract_ref":"DATA-EXCHANGE-002",
+      "version":"v1","purpose":"case_routing",
+      "purpose_detail":"Synthetic case routing metadata for authorised review only.",
+      "authorised_role":"bank_security_officer","allowed_fields":["bank_name","card_last4"],
+      "retention_days":30,"retention_trigger":"case_closed","transmission_channel":"not_selected",
+      "lawful_basis_status":"not_assessed","data_residency_status":"not_assessed",
+      "actor":"demo-contract-operator"
+    }
+    bad=client.post("/api/integration/data-contracts",headers=HEADERS,json={**base,"allowed_fields":["bank_name","cvv"]})
+    assert bad.status_code==422
+    non_synthetic=client.post("/api/integration/data-contracts",headers=HEADERS,json={**base,"synthetic":False})
+    assert non_synthetic.status_code==400
+    first=client.post("/api/integration/data-contracts",headers=HEADERS,json=base)
+    assert first.status_code==200
+    duplicate=client.post("/api/integration/data-contracts",headers=HEADERS,json=base)
+    assert duplicate.status_code==409
+    bad_detail=client.post("/api/integration/data-contracts",headers=HEADERS,json={
+      **base,"contract_ref":"DATA-EXCHANGE-003","purpose_detail":"Phone 998901234567 for review"
+    })
+    assert bad_detail.status_code==422
+
+
 def test_l14_readiness_record_integrity_detects_tampering_and_is_tenant_scoped(client):
     payload={
       "synthetic":True,"partner_ref":"SYN-BANK-INTEGRITY-001","integration_scope":"alert_metadata",
