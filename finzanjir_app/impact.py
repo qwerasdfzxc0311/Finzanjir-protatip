@@ -1,6 +1,12 @@
-"""Synthetic-only harm/impact metric harness. Never trains or calibrates rules."""
+"""Synthetic-only performance, error and citizen-harm measurement helpers.
+
+No metric from this module is a real-world outcome or eligible for model calibration.
+"""
 from __future__ import annotations
 from collections import defaultdict
+from hashlib import sha256
+import json
+from statistics import mean
 from typing import Any
 
 def _metrics(rows:list[dict[str,Any]])->dict[str,Any]:
@@ -19,22 +25,43 @@ def _metrics(rows:list[dict[str,Any]])->dict[str,Any]:
         "specificity":tn+fp,"accuracy":len(rows)},
     }
 
+def _harm_metrics(rows:list[dict[str,Any]])->dict[str,Any]:
+    appeals=[x for x in rows if x.get("appeal_submitted",False)]
+    upheld=sum(1 for x in appeals if x.get("appeal_upheld",False))
+    correction=[x["correction_latency_hours"] for x in rows if x.get("correction_latency_hours") is not None]
+    outcomes=[x.get("bank_outcome","unknown") for x in rows if x.get("bank_outcome") in {"synthetic_recovered","synthetic_not_recovered"}]
+    recovered=sum(1 for x in outcomes if x=="synthetic_recovered")
+    return {
+      "appeals_submitted":len(appeals),"appeals_upheld":upheld,
+      "appeal_upheld_rate":(upheld/len(appeals)) if appeals else None,
+      "appeal_rate_denominator":len(appeals),
+      "correction_latency_hours_mean":mean(correction) if correction else None,
+      "correction_latency_sample_count":len(correction),
+      "repeat_error_count":sum(1 for x in rows if x.get("repeat_error",False)),
+      "privacy_incident_count":sum(1 for x in rows if x.get("privacy_incident",False)),
+      "synthetic_bank_outcomes":len(outcomes),
+      "synthetic_recovery_rate":(recovered/len(outcomes)) if outcomes else None,
+      "bank_outcome_denominator":len(outcomes),
+      "harm_review_required":True,
+    }
+
 def evaluate_synthetic_impact(rows:list[dict[str,Any]])->dict[str,Any]:
-    overall=_metrics(rows)
+    canonical=json.dumps(rows,ensure_ascii=False,sort_keys=True,separators=(",",":"))
     groups:dict[str,list[dict[str,Any]]]=defaultdict(list)
     for row in rows: groups[row["cohort"]].append(row)
     return {
       "evaluation_type":"synthetic_test_fixture_only",
-      "overall":overall,
-      "cohorts":{name:_metrics(items) for name,items in sorted(groups.items())},
+      "fixture_digest_sha256":sha256(canonical.encode("utf-8")).hexdigest(),
+      "overall":_metrics(rows),
+      "harm_indicators":_harm_metrics(rows),
+      "cohorts":{name:{"classification":_metrics(items),"harm_indicators":_harm_metrics(items)} for name,items in sorted(groups.items())},
       "ground_truth_quality":"synthetic_fixture_label_not_authoritative",
-      "feedback_eligible":False,
-      "rule_calibration_performed":False,
-      "causal_impact_claim":False,
-      "harm_review_required":True,
+      "feedback_eligible":False,"rule_calibration_performed":False,
+      "causal_impact_claim":False,"harm_review_required":True,
       "limitations":[
         "Metrics describe only the supplied synthetic fixtures.",
         "No real-world fraud prevalence, customer harm or bank performance is estimated.",
+        "Appeal, correction, repeat-error, privacy and recovery indicators are optional synthetic fields.",
         "No model calibration, training or production rule change is performed.",
         "Cohort comparisons require adequate samples and fairness review before interpretation."
       ],
@@ -49,9 +76,13 @@ def metric_definitions()->dict[str,Any]:
         "false_positive_rate":"FP / (FP + TN): share of synthetic negative labels incorrectly alerted.",
         "false_negative_rate":"FN / (FN + TP): share of synthetic positive labels missed.",
         "specificity":"TN / (TN + FP): share of synthetic negative labels correctly not alerted.",
-        "accuracy":"(TP + TN) / N: overall agreement on synthetic fixtures."
+        "accuracy":"(TP + TN) / N: overall agreement on synthetic fixtures.",
+        "appeal_upheld_rate":"Synthetic upheld appeals / synthetic submitted appeals.",
+        "correction_latency_hours_mean":"Mean supplied synthetic correction time; denominator is records with a latency.",
+        "repeat_error_count":"Count of synthetic records marked as repeat errors.",
+        "privacy_incident_count":"Count of synthetic records marked as privacy incidents.",
+        "synthetic_recovery_rate":"Synthetic recovered outcomes / synthetic known bank outcomes."
       },
-      "zero_denominator":"Metric is null when its denominator is zero; never silently report zero.",
-      "real_world_impact":"not_measured",
-      "pilot_baseline":"not_available",
+      "zero_denominator":"Rate is null when its denominator is zero; never silently report zero.",
+      "real_world_impact":"not_measured","pilot_baseline":"not_available",
     }
