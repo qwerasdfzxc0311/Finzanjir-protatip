@@ -295,6 +295,13 @@ def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(
         "limitations": "No bank source authentication is available",
     })
     assert evidence.status_code == 200
+    appeal = client.post(f"/api/cases/{case_id}/appeals", headers=HEADERS, json={
+        "synthetic": True, "request_ref": "SYN-L06-APPEAL-01",
+        "issue_type": "missing_context",
+        "message": "Synthetic appeal requesting context review for this case.",
+        "requested_correction": "Please review the missing synthetic context.",
+    })
+    assert appeal.status_code == 200
 
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
     monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
@@ -316,6 +323,14 @@ def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(
     timeline = client.get(f"/api/cases/{case_id}/timeline", headers=headers).json()["events"]
     assert timeline
     assert set(timeline[0]) <= {"event_id", "event_type", "occurred_at"}
+
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="reviewer-serializer", tenant_id="demo-bank", roles=("reviewer",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    appeal_rows = client.get(f"/api/cases/{case_id}/appeals", headers=headers).json()["appeals"]
+    appeal_row = appeal_rows[0]
+    assert {"appeal_id", "case_id", "issue_type", "message", "requested_correction", "status", "created_at"} <= set(appeal_row)
+    assert not {"request_ref", "reviewer_note", "data_mode"} & set(appeal_row)
 
 
 
