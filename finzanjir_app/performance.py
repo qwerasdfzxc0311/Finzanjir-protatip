@@ -124,10 +124,6 @@ def run_storage_roundtrip_benchmark(iterations: int) -> dict[str, Any]:
     cleanup_verified=False
     backend=storage_backend()
     with connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS finzanjir_l15_probe_rows (
-            probe_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL
-        )""")
-        db.execute("CREATE INDEX IF NOT EXISTS idx_fin_l15_probe_run ON finzanjir_l15_probe_rows(run_id)")
         try:
             for index in range(iterations):
                 probe_id=f"{run_id}-{index}"
