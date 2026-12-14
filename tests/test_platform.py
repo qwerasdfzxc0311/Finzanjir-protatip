@@ -2375,6 +2375,33 @@ def test_l06_production_knowledge_answer_keeps_provenance_and_filters_unapproved
     assert "tenant_id" not in body and "created_by" not in body
 
 
+
+def test_l06_production_automation_intent_list_omits_actor_and_free_text(client, monkeypatch):
+    created = client.post("/api/automation/intents", headers=HEADERS, json={
+        "synthetic": True, "idempotency_key": "L06-AUTOMATION-READ-0001",
+        "action_type": "case_escalation_request", "target_ref": "SYN-CASE-L06-01",
+        "purpose": "fraud_case_review",
+        "reason": "Synthetic explanation text must not appear in production list responses.",
+        "actor": "demo-intent-requester",
+    })
+    assert created.status_code == 200
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="automation-reader", tenant_id="demo-bank", roles=("reviewer",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    response = client.get("/api/automation/intents",
+                          headers={"Authorization": "Bearer verified-test-token"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["execution"] == "disabled"
+    intent = next(x for x in body["intents"] if x["target_ref"] == "SYN-CASE-L06-01")
+    assert intent["action_type"] == "case_escalation_request"
+    assert intent["external_action_performed"] is False
+    assert not {"tenant_id", "idempotency_key", "reason", "requested_by",
+                "reviewed_by", "review_note", "cancelled_by"} & set(intent)
+
+
 def test_l15_bounded_concurrency_probe_is_synthetic_and_has_no_side_effects(client):
     audit_before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
     result=client.get("/api/performance/concurrency-benchmark?workers=4&iterations=80")
