@@ -37,8 +37,13 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
  },
  "appeal":{
   "citizen":["appeal_id","status","resolution","created_at","reviewer_note"],
-  "reviewer":["appeal_id","case_id","issue_type","message","requested_correction","status"],
+  "reviewer":["appeal_id","case_id","issue_type","message","requested_correction","status","created_at"],
   "auditor":["appeal_id","status","reviewer_role","created_at","resolved_at"],
+ },
+ "audit_event":{
+  "analyst":["event_id","event_type","occurred_at"],
+  "reviewer":["event_id","event_type","occurred_at"],
+  "auditor":["event_id","event_type","occurred_at","record_hash"],
  },
 }
 
