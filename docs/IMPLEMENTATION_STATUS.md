@@ -428,3 +428,17 @@ PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deploym
 - Push artifact digest: `sha256:15ed64dbcee3e75d879702b59209b211555da5e07646fbd3b9a43d4556800939`.
 - PR artifact digest: `sha256:ab45273d92e109c6647c89b042a2f61206dfe59dabcf027e20adcb11d8943022`.
 - Artifacts are unsigned CI execution records. PR #1 remains Draft/open/unmerged; no main-branch write or Render deployment.
+## 2026-12-14 — L04 OIDC identity foundation and production read-role gates
+
+Implemented on the protected working branch:
+
+- Added finzanjir_app/authentication.py. Production requests now require an OIDC Bearer access token whose signature is resolved through an HTTPS JWKS endpoint. Validation checks configured issuer and audience, signature algorithm (RS256 or ES256), expiry, issued-at, subject, tenant claim and roles claim.
+- The verifier accepts only HTTPS issuer/JWKS URLs. It does not accept X-API-Key as proof of a human identity. The tenant is bound to the signed token claim; caller-supplied tenant headers are not used.
+- Added current_principal, tenant_id and require_roles dependencies. Role gates now cover tenant-scoped case, signal, appeal, graph, evidence, timeline, audit, verification, knowledge, privacy, security incident, integration contract/readiness, release-gate and automation-intent read routes, plus the disclosure preview.
+- Role names are drawn from the FINZANJIR role catalogue: citizen, analyst, reviewer, privacy_officer, security_officer, auditor, bank_operator, system_admin. Each route accepts only its declared roles. The citizen role is not granted broad case-list access.
+- Added regression tests for missing bearer denial, role denial/allow, tenant claim binding, JWKS signature validation, issuer/audience validation and fail-closed behavior when OIDC configuration is absent. Access-policy and readiness descriptions plus REQ-004/018/021 traceability were updated.
+- Required production environment: FINZANJIR_AUTH_MODE=production, FINZANJIR_OIDC_ISSUER (HTTPS), FINZANJIR_OIDC_AUDIENCE, and FINZANJIR_OIDC_JWKS_URL (HTTPS). Optional claim-name overrides: FINZANJIR_OIDC_TENANT_CLAIM (default tenant_id) and FINZANJIR_OIDC_ROLES_CLAIM (default roles). No provider or credentials have been configured in this repository.
+- Production writes remain HTTP 503 under write_guard, even for a correctly authenticated and role-bearing principal. This work does not enable case reviews, privacy changes, external disclosure, bank integration, transaction actions or production deployment.
+- Remaining L04/security gates: connect and independently validate a bank-approved IdP; validate token revocation/role-change propagation and clock/key-rotation operations; complete a reviewed endpoint/action matrix; authenticate reviewer write attribution and implement append-only correction propagation; add serializer-level field enforcement and egress tests.
+
+Status: OIDC verifier and selected production read-route role gates are implemented in code; live IdP configuration is not present. This is not production certification or a pilot approval.
