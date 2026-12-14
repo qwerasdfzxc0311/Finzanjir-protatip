@@ -63,7 +63,11 @@ def create_action_intent(tenant_id: str, data: dict[str, Any], actor: str) -> di
             (tenant_id, data["idempotency_key"]),
         ).fetchone()
         if existing:
-            return {**_intent_dict(existing), "idempotent_replay": True,
+            prior = _intent_dict(existing)
+            for key in ("action_type", "target_ref", "purpose", "reason"):
+                if prior[key] != data[key]:
+                    raise ValueError("Idempotency key was already used with a different action intent payload.")
+            return {**prior, "idempotent_replay": True,
                     "execution": "disabled", "external_action_performed": False}
         now = datetime.now(timezone.utc).isoformat()
         intent_id = "L07-AI-" + uuid4().hex[:12].upper()
