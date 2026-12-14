@@ -78,7 +78,7 @@ def test_demo_tenant_cannot_be_selected_by_request_header(client):
     assert client.get("/api/health").json()["tenant_isolation"] == "server_pinned_demo_or_verified_oidc_tenant_claim"
     assert client.get("/api/cases", headers={"X-Tenant-ID": "attacker-tenant"}).json()["data_mode"] == "synthetic"
 
-def test_rules_and_case_evidence_are_traceable(client):
+def test_rules_and_case_evidence_are_traceable(client, monkeypatch):
     demo_response = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-EVIDENCE-01", "synthetic": True,
         "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
@@ -107,6 +107,11 @@ def test_rules_and_case_evidence_are_traceable(client):
     assert evidence.json()["source_authentication"] == "not_verified"
     assert len(client.get(f"/api/cases/{created['case_id']}/timeline", headers=HEADERS).json()["events"]) == 2
     assert len(client.get(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS).json()["evidence"]) == 1
+    from finzanjir_app.risk import INDICATORS, get_rule_manifest
+    initial_hash = get_rule_manifest()["manifest_sha256"]
+    label, weight, family = INDICATORS["new_device"]
+    monkeypatch.setitem(INDICATORS, "new_device", (label, weight + 1, family))
+    assert get_rule_manifest()["manifest_sha256"] != initial_hash
 
 def test_synthetic_data_quality_detects_duplicates_missing_and_conflicts(client):
     response = client.post("/api/data-quality/assess", headers=HEADERS, json={
