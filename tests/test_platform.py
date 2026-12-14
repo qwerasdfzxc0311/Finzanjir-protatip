@@ -2334,6 +2334,47 @@ def test_l06_graph_cross_match_and_research_validation_serializers_are_minimised
                 "privacy_security_review", "tenant_id", "actor"} & set(record)
 
 
+
+def test_l06_production_knowledge_answer_keeps_provenance_and_filters_unapproved_fields(client, monkeypatch):
+    created = client.post("/api/knowledge/entries", headers=HEADERS, json={
+        "synthetic": True, "topic_key": "l06-knowledge-answer",
+        "question": "What does this synthetic knowledge answer demonstrate?",
+        "answer": "It demonstrates a source-aware synthetic explanation only.",
+        "source_ref": "SYN-SOURCE-L06-ANSWER-01",
+        "source_title": "Synthetic knowledge source title",
+        "source_locator": "Fixture section L06-KA",
+        "evidence_summary": "Synthetic source-backed explanation fixture only.",
+        "uncertainty": "No bank source has been authenticated.",
+        "conflicts": [], "version": "1.0.0", "supersedes_entry_id": None,
+        "actor": "demo-knowledge-author",
+    })
+    assert created.status_code == 200
+    entry_id = created.json()["entry_id"]
+    approved = client.post(f"/api/knowledge/entries/{entry_id}/review", headers=HEADERS, json={
+        "decision": "APPROVE_FOR_DEMO", "reviewer_role": "demo-knowledge-reviewer",
+        "review_note": "Approved for synthetic demo display only; source remains unauthenticated.",
+        "actor": "demo-knowledge-reviewer",
+    })
+    assert approved.status_code == 200
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="knowledge-reader", tenant_id="demo-bank", roles=("analyst",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    response = client.get("/api/knowledge/answer/l06-knowledge-answer",
+                          headers={"Authorization": "Bearer verified-test-token"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ANSWER_AVAILABLE_FOR_DEMO"
+    assert body["answer"] == "It demonstrates a source-aware synthetic explanation only."
+    assert body["source"]["source_ref"] == "SYN-SOURCE-L06-ANSWER-01"
+    assert body["source"]["authentication"] == "not_verified"
+    assert set(body["source"]) == {"source_ref", "title", "locator", "authentication", "version"}
+    assert body["authority"] == "demo_review_only_not_authoritative"
+    assert body["risk_engine_effect"] is False
+    assert "tenant_id" not in body and "created_by" not in body
+
+
 def test_l15_bounded_concurrency_probe_is_synthetic_and_has_no_side_effects(client):
     audit_before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
     result=client.get("/api/performance/concurrency-benchmark?workers=4&iterations=80")
