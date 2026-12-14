@@ -334,6 +334,68 @@ def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(
 
 
 
+
+def test_l06_privacy_and_security_incident_serializers_apply_role_allowlists(client, monkeypatch):
+    policy = client.post("/api/privacy/retention-policies", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_case_metadata",
+        "purpose": "Synthetic retention policy serializer test",
+        "lawful_basis_status": "ASSESSED_FOR_DEMO_ONLY", "retention_days": 30,
+        "trigger_event": "case_closed", "policy_version": "serializer-v1",
+        "actor": "demo-privacy-operator",
+    })
+    assert policy.status_code == 200
+    policy_id = policy.json()["policy_id"]
+    disposition = client.post("/api/privacy/disposition-requests", headers=HEADERS, json={
+        "synthetic": True, "category": "synthetic_case_metadata",
+        "subject_ref": "SYN-PRIVACY-SUBJECT-01", "action": "DELETE_REQUEST",
+        "reason": "Synthetic privacy disposition serializer test",
+        "policy_ref": policy_id, "actor": "demo-privacy-requester",
+    })
+    assert disposition.status_code == 200
+    incident = client.post("/api/security/incidents", headers=HEADERS, json={
+        "synthetic": True, "incident_type": "SUSPECTED_UNAUTHORISED_ACCESS",
+        "severity": "LOW", "summary": "Synthetic incident serializer test record",
+        "affected_service": "demo-service", "detected_at": "2026-12-14T08:00:00Z",
+        "reported_by": "demo-incident-reporter",
+    })
+    assert incident.status_code == 200
+    incident_id = incident.json()["incident_id"]
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    role_state = {"role": "auditor"}
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="serializer-auditor", tenant_id="demo-bank", roles=(role_state["role"],),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    headers = {"Authorization": "Bearer valid-token"}
+
+    audit_policies = client.get("/api/privacy/retention-policies", headers=headers).json()["policies"]
+    audit_policy = audit_policies[0]
+    assert "policy_id" in audit_policy and "category" in audit_policy
+    assert "purpose" not in audit_policy and "lawful_basis_status" not in audit_policy
+
+    audit_requests = client.get("/api/privacy/disposition-requests", headers=headers).json()["requests"]
+    audit_request = audit_requests[0]
+    assert "request_id" in audit_request and "status" in audit_request
+    assert "subject_ref" not in audit_request and "reason" not in audit_request
+
+    audit_incidents = client.get("/api/security/incidents", headers=headers).json()["incidents"]
+    audit_incident = audit_incidents[0]
+    assert "incident_id" in audit_incident and "severity" in audit_incident
+    assert "summary" not in audit_incident and "reported_by" not in audit_incident
+
+    role_state["role"] = "privacy_officer"
+    privacy_policy = client.get("/api/privacy/retention-policies", headers=headers).json()["policies"][0]
+    privacy_request = client.get("/api/privacy/disposition-requests", headers=headers).json()["requests"][0]
+    assert "purpose" in privacy_policy
+    assert privacy_request["subject_ref"] == "SYN-PRIVACY-SUBJECT-01"
+
+    role_state["role"] = "security_officer"
+    detail = client.get(f"/api/security/incidents/{incident_id}", headers=headers).json()
+    assert "summary" in detail and "reported_by" not in detail
+    assert detail["events"] and "actor" not in detail["events"][0]
+
+
+
 def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypatch):
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_key = private_key.public_key()
