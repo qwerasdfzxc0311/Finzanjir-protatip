@@ -2249,6 +2249,13 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
     assert "allowed_fields" in contract_row and "lawful_basis_status" in contract_row
     assert not {"tenant_id", "record_hash", "recorded_by", "purpose_detail"} & set(contract_row)
 
+    # A principal with both operational and auditor roles gets the narrower auditor view.
+    state["roles"] = ("bank_operator", "auditor")
+    narrow_contract = client.get(f"/api/integration/data-contracts/{contract_id}", headers=headers).json()
+    narrow_readiness = client.get(f"/api/integration/readiness/{readiness_id}", headers=headers).json()
+    assert "partner_ref" not in narrow_contract
+    assert "gates" not in narrow_readiness
+
     state["roles"] = ("auditor",)
     verification_row = client.get(f"/api/verification/runs/{run_id}", headers=headers).json()
     assert "commit_sha" in verification_row and "requirement_ids" in verification_row
