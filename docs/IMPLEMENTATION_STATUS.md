@@ -565,3 +565,13 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:92317ade758104e2ba8d10d63df158350fbeb26b0bce4b39c94b5d3bb297daa8`.
 - PR CI artifact digest: `sha256:1add9e9c7559c260e3d2199d0f399c58452d96414abe5faeb2b1f848096995ea`.
 - OIDC verification still depends on operator-configured trusted issuer/audience/JWKS settings; no real bank identity provider or token revocation feed is configured. Production writes remain disabled.
+## L06 explicit sensitive-field deny at serializer and policy layers — CI verified
+
+- Production field filtering now removes sensitive keys even if a future or misconfigured role allowlist accidentally includes them.
+- Sensitive field names are normalized before comparison, so snake_case and camelCase variants (for example `card_number`/`cardNumber`, `otp_value`/`otpValue`) are treated as the same prohibited field.
+- `visible_fields` uses the same filtered allowlist as `filter_record_fields`; the policy catalogue therefore cannot advertise a sensitive field as visible while the serializer silently removes it.
+- Regression coverage deliberately injects sensitive keys into the analyst allowlist and confirms both policy output and serialized records still deny them.
+- Code/test checkpoint `600b3393e3e17f4684c3f66e3b2501649e784a89`: Actions #855 push and #856 PR passed; dashboard JavaScript syntax passed; SQLite 95 passed (3 warnings); PostgreSQL 95 passed (3 warnings).
+- Push CI artifact digest: `sha256:83de5acca071ba4069e6688d8e41539a4894dfe1bffa42cadf9e78fbe5c06b54`.
+- PR CI artifact digest: `sha256:f92814808334bae5fed75267de9799fa053c9f818fb072ec5d3fd77c8fafce81`.
+- This hardens selected read serializers only. Export/download/external sharing remain disabled; complete ABAC and all-endpoint production authorisation remain open.
