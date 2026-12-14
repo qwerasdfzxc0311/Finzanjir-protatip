@@ -75,7 +75,7 @@ def test_unknown_feature_and_invalid_actor_are_rejected(client):
     assert bad_feature.status_code == 422
 
 def test_demo_tenant_cannot_be_selected_by_request_header(client):
-    assert client.get("/api/health").json()["tenant_isolation"] == "server_pinned_demo_or_api_key"
+    assert client.get("/api/health").json()["tenant_isolation"] == "server_pinned_demo_or_verified_oidc_tenant_claim"
     assert client.get("/api/cases", headers={"X-Tenant-ID": "attacker-tenant"}).json()["data_mode"] == "synthetic"
 
 def test_rules_and_case_evidence_are_traceable(client):
@@ -260,19 +260,24 @@ def test_production_mode_disables_all_writes_until_rbac_is_available(client, mon
 
 def test_production_oidc_authentication_and_role_gate_read_routes(client, monkeypatch):
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    role_state = {"roles": ("citizen",), "tenant": "tenant-a"}
     monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
-        subject="citizen-123", tenant_id="tenant-a", roles=("citizen",),
+        subject="citizen-123", tenant_id=role_state["tenant"], roles=role_state["roles"],
         issuer="https://identity.example.test", audience="finzanjir-api"))
     assert client.get("/api/cases").status_code == 401
     denied = client.get("/api/cases", headers={"Authorization": "Bearer valid-token"})
     assert denied.status_code == 403
 
-    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
-        subject="analyst-456", tenant_id="tenant-b", roles=("analyst",),
-        issuer="https://identity.example.test", audience="finzanjir-api"))
+    role_state.update(roles=("analyst",), tenant="tenant-b")
     allowed = client.get("/api/cases", headers={"Authorization": "Bearer valid-token"})
     assert allowed.status_code == 200
     assert allowed.json()["cases"] == []
+    assert client.get("/api/security/incidents", headers={"Authorization": "Bearer valid-token"}).status_code == 403
+
+    role_state["roles"] = ("security_officer",)
+    security = client.get("/api/security/incidents", headers={"Authorization": "Bearer valid-token"})
+    assert security.status_code == 200
+    assert client.get("/api/cases", headers={"Authorization": "Bearer valid-token"}).status_code == 403
 
 
 def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypatch):
@@ -1044,7 +1049,7 @@ def test_sixteen_layer_architecture_is_complete_and_explicit_about_gates(client)
     known = {x["id"] for x in body["layers"]}
     for layer in body["layers"]:
         assert layer["name"]
-        assert layer["status"] in {"partial", "boundary_enforced", "not_implemented", "blocked"}
+        assert layer["status"] in {"partial", "boundary_enforced", "OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured", "blocked"}
         assert layer["controls"]
         assert layer["requirement_ids"]
         assert layer["next_gate"]
@@ -1663,7 +1668,7 @@ def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     policy=client.get("/api/access/policy").json()
     assert policy["default_decision"] == "DENY"
     assert policy["identity_verification"] == "not_implemented"
-    assert policy["rbac_enforcement"] == "policy_contract_only"
+    assert policy["rbac_enforcement"] == "selected_production_read_routes_enforce_verified_role_claims; writes_disabled"
     assert policy["production_writes_enabled"] is False
     allowed=client.post("/api/access/evaluate",json={
         "role":"analyst","action":"evidence.read","resource":"evidence"
@@ -1694,7 +1699,7 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
 
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
     layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
-    assert layers["L04"] == "synthetic_review_appeal_and_declarative_roles_no_verified_identity_or_rbac_enforcement"
+    assert layers["L04"] == "synthetic_review_appeal_oidc_identity_and_selected_read_role_gates_production_writes_disabled"
     assert layers["L06"] == "external_sharing_disabled_field_disclosure_contract_not_enforced_in_serializers"
     assert layers["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
 
