@@ -54,3 +54,20 @@ All write payloads reject unknown fields. The demo tenant is fixed server-side t
 ```
 
 Sensitive keys such as PAN/card number, CVV/CVC, PIN, OTP, password and private key are prohibited. These endpoints are not bank integrations. A successful response is not a source-authenticity check, legal finding, calibrated fraud probability, or permission to block/hold/reverse a payment.
+
+
+## Versioned native mobile bootstrap
+
+### `GET /api/v1/mobile/bootstrap`
+
+Read-only, versioned capability snapshot for native Android clients.
+
+Response includes:
+- `api_version`: contract version.
+- `backend`: current health metadata, data mode, auth mode and storage durability.
+- `readiness`: synthetic prototype stage and all 16 layer status details.
+- `architecture`: governed layer catalogue and explicit implementation limits.
+- `capabilities`: enabled read-only catalogues and explicit false values for citizen authentication, bank integration, production writes, blocking, freezing, reversal and automated recovery.
+- `client_contract`: HTTPS-only transport, unknown-field handling and safety semantics.
+
+The endpoint does not accept customer/card/transaction payloads and does not grant any authority. Case and knowledge reads remain role-gated in production. The citizen portal and citizen authentication are not implemented. A capability marked false must not be exposed as an actionable mobile control.
