@@ -1923,6 +1923,8 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
     })
     assert filtered["case_id"] == "CASE-SYN-001" and filtered["risk_score"] == 75
     assert not {"cvv", "pan", "password", "cardNumber", "otpValue"} & set(filtered)
+    visible_after_misconfiguration = client.get("/api/access/fields/analyst/case").json()["visible_fields"]
+    assert not {"cvv", "pan", "password", "cardNumber", "otpValue"} & set(visible_after_misconfiguration)
 
 
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
