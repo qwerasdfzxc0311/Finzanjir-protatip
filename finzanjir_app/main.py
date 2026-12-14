@@ -25,6 +25,7 @@ from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
 from .verification_evidence import (init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding, record_verification_finding_review)
 from .signal_detector import detect_synthetic_signals
+from .false_positive_guard import evaluate_synthetic_signal_batch
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark, run_storage_roundtrip_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
@@ -554,6 +555,28 @@ def shadow_evaluate_signals(request: ShadowSignalScenarioRequest) -> dict[str, A
         raise HTTPException(400, "Only explicitly synthetic signal scenarios are accepted.")
     try:
         return match_illustrative_rules(request.signal_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class FalsePositiveBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    records: list[dict[str, Any]] = Field(min_length=1, max_length=100000)
+    max_signal_rate: float = Field(ge=0, le=1)
+    max_false_positive_rate: float = Field(ge=0, le=1)
+    baseline_signal_rate: float = Field(ge=0, le=1)
+    max_baseline_multiple: float = Field(default=2.0, ge=1, le=20)
+    minimum_labelled_safe: int = Field(default=20, ge=1, le=100000)
+
+
+@app.post("/api/safety/false-positive-evaluate")
+def evaluate_false_positive_batch(request: FalsePositiveBatchRequest) -> dict[str, Any]:
+    """Evaluate synthetic labelled batches for false-positive and volume anomalies."""
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic batches are accepted.")
+    try:
+        return evaluate_synthetic_signal_batch(request.model_dump())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
