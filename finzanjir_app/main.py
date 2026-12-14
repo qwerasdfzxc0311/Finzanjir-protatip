@@ -28,7 +28,7 @@ from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark, run_storage_roundtrip_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
-from .access_governance import get_access_policy, evaluate_access, visible_fields, evaluate_disclosure
+from .access_governance import get_access_policy, evaluate_access, visible_fields, evaluate_disclosure, filter_record_fields
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
@@ -73,6 +73,14 @@ def current_principal(authorization: str | None = Header(default=None, alias="Au
         raise HTTPException(503, str(exc)) from exc
     except AuthenticationError as exc:
         raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+
+def _principal_role(principal: Principal, *roles: str) -> str | None:
+    for role in roles:
+        if role in principal.roles:
+            return role
+    return None
 
 
 def tenant_id(principal: Principal = Depends(current_principal)) -> str:
@@ -410,10 +418,13 @@ def create_appeal(
 
 
 @app.get("/api/cases/{case_id}/appeals", dependencies=[Depends(require_roles("reviewer"))])
-def get_case_appeals(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def get_case_appeals(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_case_appeals(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "reviewer")
+        result = [filter_record_fields(role or "", "appeal", item) for item in result]
     return {"case_id": case_id, "appeals": result, "data_mode": "synthetic"}
 
 
@@ -863,10 +874,13 @@ def rules() -> dict[str, Any]:
                            for key, val in INDICATORS.items()]}
 
 @app.get("/api/cases/{case_id}/timeline", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def case_timeline(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def case_timeline(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     events = list_case_events(tenant, case_id)
     if events is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "reviewer", "analyst")
+        events = [filter_record_fields(role or "", "audit_event", item) for item in events]
     return {"case_id": case_id, "events": events}
 
 class EvidenceRequest(BaseModel):
@@ -897,15 +911,22 @@ def record_evidence(case_id: str, request: EvidenceRequest, tenant: str = Depend
     return result
 
 @app.get("/api/cases/{case_id}/evidence", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def case_evidence(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def case_evidence(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_case_evidence(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "reviewer", "analyst")
+        result = [filter_record_fields(role or "", "evidence", item) for item in result]
     return {"case_id": case_id, "evidence": result}
 
 @app.get("/api/cases", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def cases(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"cases": list_cases(tenant), "data_mode": "synthetic"}
+def cases(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    result = list_cases(tenant)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "reviewer", "analyst")
+        result = [filter_record_fields(role or "", "case", item) for item in result]
+    return {"cases": result, "data_mode": "synthetic"}
 
 @app.post("/api/cases/{case_id}/review", dependencies=[Depends(write_guard)])
 def human_review(case_id: str, request: HumanReviewRequest, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
