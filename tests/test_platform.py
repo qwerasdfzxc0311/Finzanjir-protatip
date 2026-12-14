@@ -2245,6 +2245,16 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
     })
     assert knowledge.status_code == 200
 
+    finding = client.post("/api/verification/findings", headers=HEADERS, json={
+        "synthetic": True, "source_evidence_id": run_id, "requirement_id": "REQ-013",
+        "test_name": "test_l06_extended_production_read_serializers_minimise_cross_layer_records",
+        "severity": "LOW", "defect_ref": "DEF-L06-VERIFY-01",
+        "note": "Synthetic verification finding for role-aware integrity response coverage.",
+        "actor": "demo-finding-reporter",
+    })
+    assert finding.status_code == 200
+    finding_id = finding.json()["finding_id"]
+
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
     state = {"roles": ("reviewer",)}
     monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
@@ -2305,15 +2315,6 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
         "source_documents_authenticated", "external_connection_enabled", "note"}
     assert readiness_integrity["source_documents_authenticated"] is False
 
-    finding = client.post("/api/verification/findings", headers=HEADERS, json={
-        "synthetic": True, "source_evidence_id": run_id, "requirement_id": "REQ-013",
-        "test_name": "test_l06_verification_integrity_serializers_are_role_limited",
-        "severity": "LOW", "defect_ref": "DEF-L06-VERIFY-01",
-        "note": "Synthetic verification finding for role-aware integrity response coverage.",
-        "actor": "demo-finding-reporter",
-    })
-    assert finding.status_code == 200
-    finding_id = finding.json()["finding_id"]
     finding_integrity = client.get(f"/api/verification/findings/{finding_id}/verify", headers=headers).json()
     assert set(finding_integrity) == {"finding_id", "event_count", "hash_chain_valid",
         "independent_review", "source_authentication"}
