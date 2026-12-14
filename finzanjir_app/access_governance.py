@@ -198,9 +198,16 @@ def evaluate_access(role:str,action:str,resource:str)->dict[str,Any]:
       "allowed_by_policy":allowed,"enforced_in_production":False,
       "reason":reason,"identity_verified":False,"data_mode":"synthetic"}
 
+def _allowed_fields(role: str, resource: str) -> list[str]:
+    return [
+        field for field in FIELD_SETS.get(resource, {}).get(role, [])
+        if _normalise_field_name(field) not in _SENSITIVE_FIELD_KEYS
+    ]
+
+
 def visible_fields(role:str,resource:str)->dict[str,Any]:
     normal_role=role.strip().lower(); normal_resource=resource.strip().lower()
-    fields=FIELD_SETS.get(normal_resource,{}).get(normal_role,[])
+    fields=_allowed_fields(normal_role, normal_resource)
     return {"role":normal_role,"resource":normal_resource,"visible_fields":fields,
       "sensitive_fields_denied":sorted(SENSITIVE_FIELDS),
       "field_policy_defined":bool(fields),"enforcement":"policy_catalogue_with_selected_production_read_serializers_connected"}
@@ -264,8 +271,7 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
     """Return only the role/resource allowlist; unknown roles/resources fail closed."""
     normal_role = role.strip().lower()
     normal_resource = resource.strip().lower()
-    allowed = {field for field in FIELD_SETS.get(normal_resource, {}).get(normal_role, [])
-               if _normalise_field_name(field) not in _SENSITIVE_FIELD_KEYS}
+    allowed = set(_allowed_fields(normal_role, normal_resource))
     if not allowed or not isinstance(record, dict):
         return {}
 
