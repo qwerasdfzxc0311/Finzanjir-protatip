@@ -145,8 +145,8 @@ def test_release_gate_stays_blocked_and_sixteen_layer_dependency_graph_is_valid(
             visit(layer_id)
         assert visited == set(by_id)
 
-        pilot = client.get("/api/release-gate?target=pilot")
-        production = client.get("/api/release-gate?target=production")
+        pilot = client.get("/api/release/gate?target=pilot")
+        production = client.get("/api/release/gate?target=production")
         assert pilot.status_code == 200
         assert production.status_code == 200
         for response in (pilot, production):
