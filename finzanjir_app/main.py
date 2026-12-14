@@ -31,7 +31,7 @@ from .access_governance import get_access_policy, evaluate_access, visible_field
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
-from .automation_governance import init_automation_store, create_action_intent, list_action_intents, review_action_intent
+from .automation_governance import init_automation_store, create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -1343,6 +1343,12 @@ class AutomationIntentReviewRequest(BaseModel):
     note: str = Field(min_length=8,max_length=500)
     reviewer: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
 
+class AutomationIntentCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    note: str = Field(min_length=8,max_length=500)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
 
 @app.post("/api/disclosure/evaluate")
 def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
@@ -1374,6 +1380,15 @@ def automation_intent_review(intent_id: str,request: AutomationIntentReviewReque
     if request.synthetic is not True: raise HTTPException(400,"Only synthetic automation reviews can be recorded.")
     try:
         result=review_action_intent(tenant,intent_id,request.decision,request.note,request.reviewer)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Automation intent not found in this tenant.")
+    return result
+
+@app.post("/api/automation/intents/{intent_id}/cancel",dependencies=[Depends(write_guard)])
+def automation_intent_cancel(intent_id: str,request: AutomationIntentCancelRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic automation cancellations can be recorded.")
+    try:
+        result=cancel_action_intent(tenant,intent_id,request.actor,request.note)
     except ValueError as exc: raise HTTPException(409,str(exc)) from exc
     if result is None: raise HTTPException(404,"Automation intent not found in this tenant.")
     return result
