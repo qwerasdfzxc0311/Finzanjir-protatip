@@ -1450,8 +1450,8 @@ def test_l15_storage_roundtrip_probe_cleans_synthetic_rows_and_is_write_guarded(
       "synthetic":False,"iterations":5,"actor":"demo-performance-operator"
     }).status_code==400
     monkeypatch.setenv("FINZANJIR_AUTH_MODE","production")
-    monkeypatch.setenv("FINZANJIR_TENANT_KEYS",'{"demo-key":"demo-bank"}')
-    blocked=client.post("/api/performance/storage-benchmark",headers={**HEADERS,"X-API-Key":"demo-key"},json={
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(subject="l15-test", tenant_id="demo-bank", roles=("system_admin",), issuer="https://identity.example.test", audience="finzanjir-api"))
+    blocked=client.post("/api/performance/storage-benchmark",headers={"Authorization":"Bearer test-token"},json={
       "synthetic":True,"iterations":5,"actor":"demo-performance-operator"
     })
     assert blocked.status_code==503
@@ -1667,7 +1667,7 @@ def test_l07_pending_action_intent_can_only_be_cancelled_by_declared_requester(c
 def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     policy=client.get("/api/access/policy").json()
     assert policy["default_decision"] == "DENY"
-    assert policy["identity_verification"] == "not_implemented"
+    assert policy["identity_verification"] == "OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured"
     assert policy["rbac_enforcement"] == "selected_production_read_routes_enforce_verified_role_claims; writes_disabled"
     assert policy["production_writes_enabled"] is False
     allowed=client.post("/api/access/evaluate",json={
