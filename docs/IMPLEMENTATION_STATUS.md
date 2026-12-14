@@ -460,3 +460,13 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push evidence digest: `sha256:520d31b7dcff1750238b6be9c49d3a4dd9c063b248c5c0d4c2ecfddebc2fdf0c`.
 - PR evidence digest: `sha256:f895acb6bc0b782b3b90bc7def29d48de98de5d9029bba87032836e548c746a6`.
 - Scope limitation: these are selected read serializers, not a complete data-disclosure/export pipeline. Disclosure preview remains PREVIEW_ONLY; export/download/sharing are disabled. Remaining serializers, nested object schemas, lawful basis/consent verification and recipient ownership checks are not complete.
+## L06 privacy and security serializer extension — CI verified
+
+- Extended role-aware field allowlists to privacy retention policies, privacy disposition requests and security incidents.
+- Privacy officers receive the fields required for synthetic privacy review; auditors receive metadata-only views without subject_ref, purpose, reason, free-text incident summary or reporter identity.
+- Security officers can see incident detail and event notes, but actor identifiers are omitted. Auditors receive a narrower incident metadata view; nested event actor/note fields are filtered.
+- Added regression coverage for auditor/privacy_officer/security_officer differences and nested security incident event filtering.
+- Code/test checkpoint `9dd9771888fcde1cf1c25ceb6a2b421724046d38` with governance/traceability/readiness follow-ups through `2fdb7216ee0ae5a7dc0ab891169d92dd2c390ff1`: Actions #734 push and #735 PR passed; dashboard JavaScript syntax passed; SQLite 89 passed (3 warnings); PostgreSQL 89 passed (3 warnings).
+- Push CI evidence digest: `sha256:cad264a9ceadc80bfa3218c40c2d56ce15e10e2545d3154204ecad7af52df937`.
+- PR CI evidence digest: `sha256:2e5cb51c1d498e71b619a19541694ffc4b58fac52304cec134b0ed2aac805b70`.
+- This remains selected serializer coverage. Export/download/sharing are disabled; other tenant-scoped serializers and the complete disclosure authorisation chain remain open.
