@@ -401,8 +401,9 @@ def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypa
     public_key = private_key.public_key()
 
     class FakeJwksClient:
-        def __init__(self, url, cache_keys=True):
+        def __init__(self, url, cache_keys=True, lifespan=300, timeout=30):
             assert url == "https://identity.example.test/.well-known/jwks.json"
+            assert cache_keys is True and lifespan == 300 and timeout == 5
         def get_signing_key_from_jwt(self, token):
             return SimpleNamespace(key=public_key)
 
@@ -424,6 +425,34 @@ def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypa
     monkeypatch.setenv("FINZANJIR_OIDC_AUDIENCE", "different-api")
     with pytest.raises(AuthenticationError):
         verify_access_token(token)
+
+    monkeypatch.setenv("FINZANJIR_OIDC_AUDIENCE", "finzanjir-api")
+    expired = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "expired-user", "iat": now - 600, "exp": now - 300,
+        "tenant_id": "bank-north", "roles": ["analyst"],
+    }, private_key, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(expired)
+
+    wrong_signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    forged = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "forged-user", "iat": now, "exp": now + 300,
+        "tenant_id": "bank-north", "roles": ["analyst"],
+    }, wrong_signer, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(forged)
+
+
+def test_oidc_verifier_rejects_oversized_tokens_and_insecure_provider_urls(monkeypatch):
+    with pytest.raises(AuthenticationError):
+        verify_access_token("x" * 8193)
+    monkeypatch.setenv("FINZANJIR_OIDC_ISSUER", "http://identity.example.test")
+    monkeypatch.setenv("FINZANJIR_OIDC_AUDIENCE", "finzanjir-api")
+    monkeypatch.setenv("FINZANJIR_OIDC_JWKS_URL", "https://identity.example.test/.well-known/jwks.json")
+    with pytest.raises(AuthenticationConfigurationError):
+        verify_access_token("not.a.jwt")
 
 
 def test_oidc_verifier_fails_closed_when_trusted_provider_is_not_configured(monkeypatch):
