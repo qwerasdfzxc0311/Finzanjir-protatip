@@ -2,11 +2,10 @@ from fastapi.testclient import TestClient
 
 from finzanjir_app.main import app
 
-client = TestClient(app)
-
 
 def test_versioned_mobile_bootstrap_is_read_only_and_explicit_about_limits():
-    response = client.get("/api/v1/mobile/bootstrap")
+    with TestClient(app) as client:
+        response = client.get("/api/v1/mobile/bootstrap")
     assert response.status_code == 200
     body = response.json()
     assert body["api_version"] == "v1"
@@ -29,7 +28,8 @@ def test_versioned_mobile_bootstrap_is_read_only_and_explicit_about_limits():
 
 
 def test_versioned_mobile_bootstrap_does_not_accept_or_echo_customer_data():
-    response = client.get("/api/v1/mobile/bootstrap?customer_name=example&card_number=1234")
+    with TestClient(app) as client:
+        response = client.get("/api/v1/mobile/bootstrap?customer_name=example&card_number=1234")
     assert response.status_code == 200
     body = response.json()
     assert "customer_name" not in body
