@@ -46,6 +46,8 @@ def _https_url(value: str, setting: str) -> str:
 
 
 def verify_access_token(token: str) -> Principal:
+    if not isinstance(token, str) or not token or len(token) > 8192:
+        raise AuthenticationError("Bearer token is empty or exceeds the 8 KiB safety limit.")
     issuer = os.getenv("FINZANJIR_OIDC_ISSUER", "").strip()
     audience = os.getenv("FINZANJIR_OIDC_AUDIENCE", "").strip()
     jwks_url = os.getenv("FINZANJIR_OIDC_JWKS_URL", "").strip()
@@ -63,7 +65,7 @@ def verify_access_token(token: str) -> Principal:
         raise AuthenticationConfigurationError("OIDC roles claim name is invalid.")
 
     try:
-        jwks = PyJWKClient(jwks_url, cache_keys=True)
+        jwks = PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=5)
         signing_key = jwks.get_signing_key_from_jwt(token)
         claims = jwt.decode(
             token,
