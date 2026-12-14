@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import hashlib
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,9 +76,7 @@ def connect():
 def storage_backend() -> str:
     return "postgresql" if _database_url() else "sqlite"
 
-def init_db() -> None:
-    with connect() as db:
-        db.executescript("""
+BASELINE_SCHEMA_SQL = """
         CREATE TABLE IF NOT EXISTS cases (
           case_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, transaction_ref TEXT NOT NULL,
           status TEXT NOT NULL, risk_score INTEGER NOT NULL, risk_band TEXT NOT NULL,
@@ -155,7 +152,96 @@ def init_db() -> None:
 
 
 
-        """)
+        """
+
+# Applied migration definitions are immutable. Never edit an applied migration;
+# append a new version with its own SQL when the schema changes.
+SCHEMA_MIGRATIONS: tuple[tuple[int, str, str], ...] = (
+    (1, "baseline_schema", BASELINE_SCHEMA_SQL),
+)
+
+
+def _migration_checksum(sql: str) -> str:
+    return hashlib.sha256(sql.encode("utf-8")).hexdigest()
+
+
+def init_db() -> None:
+    with connect() as db:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                migration_name TEXT NOT NULL,
+                checksum TEXT NOT NULL,
+                applied_at TEXT NOT NULL
+            )"""
+        )
+        applied_rows = db.execute(
+            "SELECT version, migration_name, checksum FROM schema_migrations ORDER BY version"
+        ).fetchall()
+        applied = {int(row["version"]): row for row in applied_rows}
+        supported_versions = [version for version, _, _ in SCHEMA_MIGRATIONS]
+        latest_supported = max(supported_versions, default=0)
+        latest_applied = max(applied, default=0)
+
+        if latest_applied > latest_supported:
+            raise RuntimeError(
+                f"Database schema version {latest_applied} is newer than this application supports ({latest_supported})."
+            )
+
+        expected_versions = list(range(1, latest_supported + 1))
+        if supported_versions != expected_versions:
+            raise RuntimeError("Schema migration versions must be contiguous and start at 1.")
+
+        for version, name, sql in SCHEMA_MIGRATIONS:
+            checksum = _migration_checksum(sql)
+            existing = applied.get(version)
+            if existing is not None:
+                if existing["migration_name"] != name or existing["checksum"] != checksum:
+                    raise RuntimeError(
+                        f"Applied schema migration {version} does not match the checked-in migration definition."
+                    )
+                continue
+
+            if version != latest_applied + 1:
+                raise RuntimeError(
+                    f"Cannot apply schema migration {version}; expected {latest_applied + 1}."
+                )
+
+            db.executescript(sql)
+            db.execute(
+                """INSERT INTO schema_migrations
+                   (version, migration_name, checksum, applied_at)
+                   VALUES(?,?,?,?)""",
+                (version, name, checksum, datetime.now(timezone.utc).isoformat()),
+            )
+            latest_applied = version
+
+
+def schema_status() -> dict[str, Any]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT version, migration_name, checksum, applied_at FROM schema_migrations ORDER BY version"
+        ).fetchall()
+    migrations = [
+        {
+            "version": int(row["version"]),
+            "name": row["migration_name"],
+            "checksum": row["checksum"],
+            "applied_at": row["applied_at"],
+        }
+        for row in rows
+    ]
+    latest_supported = max((version for version, _, _ in SCHEMA_MIGRATIONS), default=0)
+    current = migrations[-1]["version"] if migrations else 0
+    return {
+        "backend": storage_backend(),
+        "current_version": current,
+        "latest_supported_version": latest_supported,
+        "migration_count": len(migrations),
+        "consistent": current == latest_supported and len(migrations) == latest_supported,
+        "migrations": migrations,
+    }
+
 
 def _canonical(payload: dict[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
