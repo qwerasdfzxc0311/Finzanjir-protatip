@@ -61,6 +61,45 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "security_officer":["event_type","note","occurred_at"],
   "auditor":["event_type","occurred_at"],
  },
+ "case_outcome":{
+  "reviewer":["outcome_id","outcome_type","source_type","source_ref","label_quality","recorded_by_role","feedback_eligible","created_at"],
+  "auditor":["outcome_id","outcome_type","source_type","label_quality","feedback_eligible","created_at"],
+ },
+ "signal_event":{
+  "analyst":["detector_version","created_at","detected_candidate_count","data_mode"],
+  "reviewer":["detector_version","created_at","detected_candidate_count","data_mode"],
+ },
+ "case_signal_event":{
+  "analyst":["created_at","detector_version","detected_candidate_count","risk_score_effect","bank_action"],
+  "reviewer":["created_at","detector_version","detected_candidate_count","risk_score_effect","bank_action"],
+ },
+ "knowledge_entry":{
+  "analyst":["topic_key","version","status","source_authentication","authority","data_mode","created_at"],
+  "reviewer":["topic_key","version","status","source_authentication","authority","data_mode","created_at","reviewed_at"],
+ },
+ "bank_readiness":{
+  "bank_operator":["readiness_id","partner_ref","integration_scope","gates","open_items","readiness_status","external_connection_enabled","source_verification","recorded_at"],
+  "system_admin":["readiness_id","partner_ref","integration_scope","gates","open_items","readiness_status","external_connection_enabled","source_verification","recorded_at"],
+  "auditor":["readiness_id","readiness_status","external_connection_enabled","source_verification","recorded_at"],
+ },
+ "bank_data_contract":{
+  "bank_operator":["contract_id","partner_ref","contract_ref","version","purpose","authorised_role","allowed_fields","retention_days","retention_trigger","transmission_channel","lawful_basis_status","data_residency_status","external_connection_enabled","source_verification","recorded_at"],
+  "system_admin":["contract_id","partner_ref","contract_ref","version","purpose","authorised_role","allowed_fields","retention_days","retention_trigger","transmission_channel","lawful_basis_status","data_residency_status","external_connection_enabled","source_verification","recorded_at"],
+  "auditor":["contract_id","version","purpose","allowed_fields","lawful_basis_status","data_residency_status","external_connection_enabled","source_verification","recorded_at"],
+ },
+ "verification_run":{
+  "auditor":["evidence_id","provider","run_number","workflow_name","event_name","conclusion","commit_sha","branch_name","requirement_ids","artifact_digest","artifact_status","source_verification","recorded_at"],
+  "system_admin":["evidence_id","provider","run_number","workflow_name","event_name","conclusion","commit_sha","branch_name","requirement_ids","artifact_digest","artifact_status","source_verification","recorded_at"],
+ },
+ "verification_finding":{
+  "auditor":["finding_id","current_status","independent_review","source_verification","events"],
+  "system_admin":["finding_id","current_status","independent_review","source_verification","events"],
+ },
+ "verification_finding_event":{
+  "auditor":["event_id","finding_id","requirement_id","test_name","severity","status","defect_ref","change_ref","retest_evidence_id","recorded_at"],
+  "system_admin":["event_id","finding_id","requirement_id","test_name","severity","status","defect_ref","change_ref","retest_evidence_id","recorded_at"],
+ },
+
 }
 
 def get_access_policy()->dict[str,Any]:
@@ -166,14 +205,35 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
         return {}
 
     candidate: dict[str, Any] = record
-    if normal_resource == "security_incident":
+    if normal_resource in {"security_incident", "verification_finding"}:
         events = record.get("events")
         if isinstance(events, list):
+            nested_resource = "security_incident_event" if normal_resource == "security_incident" else "verification_finding_event"
             candidate = dict(record)
             candidate["events"] = [
-                filter_record_fields(normal_role, "security_incident_event", item)
+                filter_record_fields(normal_role, nested_resource, item)
                 for item in events if isinstance(item, dict)
             ]
+    if normal_resource == "signal_event":
+        candidate = {
+            "detector_version": record.get("detector_version"),
+            "created_at": record.get("created_at"),
+            "detected_candidate_count": (
+                record.get("detected_candidate_count")
+                if isinstance(record.get("detected_candidate_count"), int)
+                else (record.get("detection", {}).get("detected_candidate_count")
+                      if isinstance(record.get("detection"), dict) else None)
+            ),
+            "data_mode": "synthetic",
+        }
+    if normal_resource == "case_signal_event":
+        candidate = {
+            "created_at": record.get("created_at"),
+            "detector_version": record.get("detector_version"),
+            "detected_candidate_count": record.get("detected_candidate_count"),
+            "risk_score_effect": False,
+            "bank_action": False,
+        }
     if normal_resource == "case":
         summary = record.get("summary") if isinstance(record.get("summary"), dict) else {}
         indicators = summary.get("indicators", []) if isinstance(summary, dict) else []
