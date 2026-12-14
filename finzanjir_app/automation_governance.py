@@ -34,7 +34,6 @@ def init_automation_store() -> None:
           requested_by TEXT NOT NULL,
           reviewed_by TEXT,
           review_note TEXT,
-          cancelled_by TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(tenant_id, idempotency_key)
@@ -42,9 +41,6 @@ def init_automation_store() -> None:
         CREATE INDEX IF NOT EXISTS idx_automation_intents_tenant_time
         ON automation_action_intents(tenant_id, created_at DESC);
         """)
-        columns = {row[1] for row in db.execute("PRAGMA table_info(automation_action_intents)").fetchall()}
-        if "cancelled_by" not in columns:
-            db.execute("ALTER TABLE automation_action_intents ADD COLUMN cancelled_by TEXT")
 
 
 def _intent_dict(row: Any) -> dict[str, Any]:
@@ -54,7 +50,11 @@ def _intent_dict(row: Any) -> dict[str, Any]:
         "review_note", "created_at", "updated_at",
     )
     result = {key: row[key] for key in keys}
-    result["cancelled_by"] = row["cancelled_by"] if "cancelled_by" in row.keys() else None
+    if result["status"] == "CANCELLED_BY_REQUESTER":
+        result["cancelled_by"] = result["reviewed_by"]
+        result["reviewed_by"] = None
+    else:
+        result["cancelled_by"] = None
     return result
 
 
@@ -127,7 +127,7 @@ def cancel_action_intent(tenant_id: str, intent_id: str, actor: str,
         now = datetime.now(timezone.utc).isoformat()
         db.execute(
             """UPDATE automation_action_intents
-            SET status=?,cancelled_by=?,review_note=?,updated_at=?
+            SET status=?,reviewed_by=?,review_note=?,updated_at=?
             WHERE tenant_id=? AND intent_id=? AND status=?""",
             ("CANCELLED_BY_REQUESTER", actor, note, now, tenant_id, intent_id,
              "PENDING_HUMAN_REVIEW"),
