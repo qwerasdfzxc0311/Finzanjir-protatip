@@ -68,7 +68,7 @@ Recommended packages:
 
 ## 6. API versioning and compatibility
 
-The current backend routes are not yet consistently versioned under `/api/v1`. Before expanding mobile feature coverage:
+Only the mobile bootstrap endpoint is currently versioned under `/api/v1`; the rest of the backend routes retain their existing paths. Before expanding mobile feature coverage:
 1. freeze response DTOs for the first mobile contract;
 2. introduce `/api/v1` routes or a documented compatibility policy;
 3. publish an OpenAPI snapshot as a build artifact;
