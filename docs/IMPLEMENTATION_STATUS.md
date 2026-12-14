@@ -470,3 +470,15 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence digest: `sha256:cad264a9ceadc80bfa3218c40c2d56ce15e10e2545d3154204ecad7af52df937`.
 - PR CI evidence digest: `sha256:2e5cb51c1d498e71b619a19541694ffc4b58fac52304cec134b0ed2aac805b70`.
 - This remains selected serializer coverage. Export/download/sharing are disabled; other tenant-scoped serializers and the complete disclosure authorisation chain remain open.
+## L06 cross-layer production read serializer extension — 2026-12-14
+
+- Extended role/resource field allowlists to Case outcomes, signal-event metadata, case-linked signal metadata, knowledge-entry indexes, bank integration readiness records, bank data contracts, CI verification runs and verification findings (including nested finding-event records).
+- Raw signal payloads/detection details are excluded from production signal-event reads. Knowledge index free text (question, answer, source title, author and review note) is excluded. Outcome notes, internal tenant IDs, record hashes, actor identities, free-text bank contract descriptions and CI test-summary/environment metadata are excluded from the added read serializers.
+- Bank operators/system administrators and auditors receive distinct bank readiness/contract views; auditors receive a narrower metadata-only contract/readiness view. Verification records remain restricted to auditor/system-admin roles and retain source-authentication status as unverified.
+- Demo-mode responses remain unchanged. Production mode still requires OIDC bearer verification and route-specific roles. All production writes remain HTTP 503; no bank connection, export, transaction action or deployment is enabled.
+- Added cross-layer regression test `test_l06_extended_production_read_serializers_minimise_cross_layer_records`, covering outcome, signal, knowledge, bank readiness/contract and verification responses.
+- Code/test checkpoint `1df6816ee05ace34ac94e2f4af8fe42c07d88720`: Actions #744 push and #745 PR passed. Dashboard JavaScript syntax passed; SQLite: 90 passed (3 warnings); PostgreSQL: 90 passed (3 warnings).
+- Push CI evidence digest: `sha256:73da5a969ae7fedb2eb74a207e498876a295f75b497978339988935bca00ab14`.
+- PR CI evidence digest: `sha256:876afc90c21c1e0be05524a92ce439f684e1befc247118b79a9140a044a10aaa`.
+- CI artifacts are unsigned execution records, not signed release attestations, live bank IdP validation or independent security certification.
+- Remaining L06 gates: authenticated recipient ownership, lawful basis/consent verification, complete serializer inventory, nested-schema review, export/outbound controls, and independent privacy/security review.
