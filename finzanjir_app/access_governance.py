@@ -344,6 +344,8 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
             "status": record.get("status"),
             "risk_score": record.get("risk_score"),
             "risk_band": record.get("risk_band"),
+            "rule_version": record.get("rule_version"),
+            "rule_manifest_sha256": record.get("rule_manifest_sha256"),
             "created_at": record.get("created_at"),
             "reason_codes": sorted({item["indicator_id"] for item in valid_indicators
                                     if isinstance(item.get("indicator_id"), str)}),
