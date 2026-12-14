@@ -449,3 +449,14 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence artifact digest: `sha256:74c5e3ef8bf85386c7ebeb3e9f0e42638b29e13a9496276e9382e784c2b2f61b`.
 - PR CI evidence artifact digest: `sha256:51a5d225b55f2d77a0112d754c2d88f2fc247ec4db82b6395c7aa6610d8876bd`.
 - Artifacts are unsigned CI execution records. They prove the recorded test run only; they are not signed release attestations, live identity-provider validation or independent security certification.
+## 2026-12-14 — L06 selected production response serializers
+
+- Added filter_record_fields in access_governance.py. It applies default-deny field allowlists by authenticated role and resource; unknown role/resource combinations return an empty object. Explicit sensitive fields are excluded even if accidentally added to a field set.
+- Production GET /api/cases now omits tenant_id, transaction_ref, raw summary and update metadata. It emits only role-approved case identifiers/status/risk summary fields and derived reason codes/evidence references.
+- Production GET case evidence, appeals and timeline now use separate role/resource allowlists. Evidence responses omit internal evidence IDs, free-text descriptions and reliability fields; appeal responses omit request references and reviewer-only fields; timeline responses omit actor strings, payloads and audit hashes for analyst/reviewer roles.
+- Demo responses remain unchanged for the synthetic public demo. Role gates still require the appropriate OIDC role in production.
+- Added regression coverage for case, evidence, appeal and timeline serializers, alongside OIDC signature/tenant/role tests.
+- Code/test checkpoint `6640e2081ea9129c976ae2783436b3f9dc4b276a`: Actions #717 push and #718 PR passed; dashboard JavaScript syntax passed; SQLite 88 passed (3 warnings); PostgreSQL 88 passed (3 warnings).
+- Push evidence digest: `sha256:520d31b7dcff1750238b6be9c49d3a4dd9c063b248c5c0d4c2ecfddebc2fdf0c`.
+- PR evidence digest: `sha256:f895acb6bc0b782b3b90bc7def29d48de98de5d9029bba87032836e548c746a6`.
+- Scope limitation: these are selected read serializers, not a complete data-disclosure/export pipeline. Disclosure preview remains PREVIEW_ONLY; export/download/sharing are disabled. Remaining serializers, nested object schemas, lawful basis/consent verification and recipient ownership checks are not complete.
