@@ -284,7 +284,7 @@ def test_production_oidc_authentication_and_role_gate_read_routes(client, monkey
 def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(client, monkeypatch):
     created = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-L06-SERIALIZER-01", "synthetic": True,
-        "features": {"new_device": True, "new_recipient": True},
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
     })
     assert created.status_code == 200
     case_id = created.json()["case"]["case_id"]
