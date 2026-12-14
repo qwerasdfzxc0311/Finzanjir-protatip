@@ -2325,7 +2325,7 @@ def test_l06_graph_cross_match_and_research_validation_serializers_are_minimised
 
     state["roles"] = ("auditor",)
     research = client.get("/api/research/validations", headers=headers).json()["records"]
-    record = next(x for x in research if x["source_ref"] == "SYN-SOURCE-L06-RESEARCH-01")
+    record = next(x for x in research if x["version"] == "validation-l06-1")
     assert record["decision"] == "MORE_EVIDENCE_REQUIRED"
     assert "risk_engine_enabled" in record
     assert not {"source_description", "collection_method", "sample_definition",
