@@ -2290,6 +2290,35 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
     assert "commit_sha" in verification_row and "requirement_ids" in verification_row
     assert not {"tenant_id", "record_hash", "recorded_by", "test_summary", "environment_fingerprint"} & set(verification_row)
 
+    run_integrity = client.get(f"/api/verification/runs/{run_id}/verify", headers=headers).json()
+    assert set(run_integrity) == {"evidence_id", "record_hash_valid", "source_authenticity", "note"}
+    assert run_integrity["source_authenticity"] == "not_verified"
+
+    contract_integrity = client.get(f"/api/integration/data-contracts/{contract_id}/verify", headers=headers).json()
+    assert set(contract_integrity) == {"contract_id", "record_integrity", "source_documents_authenticated",
+        "lawful_basis_approved", "data_residency_approved", "external_connection_enabled",
+        "source_verification", "note"}
+    assert contract_integrity["source_documents_authenticated"] is False
+
+    readiness_integrity = client.get(f"/api/integration/readiness/{readiness_id}/verify", headers=headers).json()
+    assert set(readiness_integrity) == {"readiness_id", "record_integrity", "source_verification",
+        "source_documents_authenticated", "external_connection_enabled", "note"}
+    assert readiness_integrity["source_documents_authenticated"] is False
+
+    finding = client.post("/api/verification/findings", headers=HEADERS, json={
+        "synthetic": True, "source_evidence_id": run_id, "requirement_id": "REQ-013",
+        "test_name": "test_l06_verification_integrity_serializers_are_role_limited",
+        "severity": "LOW", "defect_ref": "DEF-L06-VERIFY-01",
+        "note": "Synthetic verification finding for role-aware integrity response coverage.",
+        "actor": "demo-finding-reporter",
+    })
+    assert finding.status_code == 200
+    finding_id = finding.json()["finding_id"]
+    finding_integrity = client.get(f"/api/verification/findings/{finding_id}/verify", headers=headers).json()
+    assert set(finding_integrity) == {"finding_id", "event_count", "hash_chain_valid",
+        "independent_review", "source_authentication"}
+    assert finding_integrity["source_authentication"] == "not_verified"
+
 
 
 
