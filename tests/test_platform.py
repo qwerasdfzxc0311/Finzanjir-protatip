@@ -1600,6 +1600,18 @@ def test_l13_finding_chain_links_requirement_test_run_defect_change_and_retest(c
     assert len(retested.json()["events"])==3
     assert retested.json()["independent_review"]=="required_not_performed"
 
+    same_actor=client.post(f"/api/verification/findings/{finding_id}/review",headers=HEADERS,json={
+      "synthetic":True,"decision":"ACCEPT","note":"Cannot self-review a finding created by this actor.","reviewer_actor":"demo-retest-recorder"
+    })
+    assert same_actor.status_code==409
+    review=client.post(f"/api/verification/findings/{finding_id}/review",headers=HEADERS,json={
+      "synthetic":True,"decision":"ACCEPT","note":"Second-person review recorded for the synthetic retest evidence.","reviewer_actor":"demo-independent-reviewer"
+    })
+    assert review.status_code==200
+    assert review.json()["current_status"]=="REVIEW_ACCEPTED_UNVERIFIED"
+    assert review.json()["reviewer_identity_authentication"]=="not_available_operator_supplied_identifier"
+    assert review.json()["independent_review"]=="second_person_attestation_unverified"
+
     detail=client.get(f"/api/verification/findings/{finding_id}",headers=HEADERS)
     assert detail.status_code==200
     assert detail.json()["events"][-1]["retest_evidence_id"]==retest_id
