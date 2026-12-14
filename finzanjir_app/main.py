@@ -197,7 +197,7 @@ def readiness() -> dict[str, Any]:
         ("L02", "Data Quality & Reliability", "synthetic_quality_checks_sensitive_fields_blocked"),
         ("L03", "Risk & Uncertainty", "synthetic_prototype_uncalibrated"),
         ("L04", "Human Oversight & Correction", "synthetic_review_appeal_oidc_identity_and_selected_read_role_gates_production_writes_disabled"),
-        ("L05", "Rule & Model Governance", "read_only_source_registry_no_rule_activation"),
+        ("L05", "Rule & Model Governance", "read_only_rule_manifest_hash_unapproved_no_rule_activation_or_rollback"),
         ("L06", "Data Disclosure & Sharing Control", "external_sharing_disabled_selected_case_evidence_appeal_timeline_privacy_security_field_allowlists_enforced_export_serializers_not_connected"),
         ("L07", "Automation Safety & Control", "boundary_enforced_no_bank_actions"),
         ("L08", "Transaction Chain & Case Correlation", "synthetic_case_graph_exact_reference_cross_match"),
