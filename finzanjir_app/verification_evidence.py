@@ -403,5 +403,5 @@ def verify_verification_finding(tenant_id: str, finding_id: str) -> dict[str, An
         valid = valid and event["previous_event_hash"] == previous_hash
         previous_hash = event["record_hash"]
     return {"finding_id": finding_id, "event_count": len(finding["events"]),
-            "hash_chain_valid": valid, "independent_review": "required_not_performed",
+            "hash_chain_valid": valid, "independent_review": finding["independent_review"],
             "source_authentication": "not_verified"}
