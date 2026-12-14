@@ -156,8 +156,134 @@ BASELINE_SCHEMA_SQL = """
 
 # Applied migration definitions are immutable. Never edit an applied migration;
 # append a new version with its own SQL when the schema changes.
+MODULE_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS research_validations (
+  validation_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, hypothesis_id TEXT NOT NULL,
+  source_ref TEXT NOT NULL DEFAULT 'SYN-SOURCE-UNSPECIFIED',
+  source_description TEXT NOT NULL, collection_method TEXT NOT NULL,
+  sample_definition TEXT NOT NULL, period_start TEXT NOT NULL, period_end TEXT NOT NULL,
+  alternative_explanations_json TEXT NOT NULL, lawful_basis_assessment TEXT NOT NULL,
+  minimised_fields_json TEXT NOT NULL, repeatability_result TEXT NOT NULL,
+  data_quality_result TEXT NOT NULL, false_positive_analysis TEXT NOT NULL,
+  false_negative_analysis TEXT NOT NULL, privacy_security_review TEXT NOT NULL,
+  reviewer_role TEXT NOT NULL, decision TEXT NOT NULL, version TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_research_validations_tenant
+ON research_validations(tenant_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS privacy_retention_policies (
+  policy_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, category TEXT NOT NULL,
+  purpose TEXT NOT NULL, lawful_basis_status TEXT NOT NULL,
+  retention_days INTEGER NOT NULL, trigger_event TEXT NOT NULL,
+  policy_version TEXT NOT NULL, active INTEGER NOT NULL,
+  created_at TEXT NOT NULL, UNIQUE(tenant_id,category,policy_version)
+);
+CREATE TABLE IF NOT EXISTS privacy_disposition_requests (
+  request_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, category TEXT NOT NULL,
+  subject_ref TEXT NOT NULL, action TEXT NOT NULL, reason TEXT NOT NULL,
+  policy_ref TEXT, status TEXT NOT NULL, requested_by TEXT NOT NULL,
+  reviewed_by TEXT, review_note TEXT, created_at TEXT NOT NULL,
+  reviewed_at TEXT, executed INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_tenant
+ON privacy_disposition_requests(tenant_id,created_at);
+CREATE TABLE IF NOT EXISTS security_incidents (
+  incident_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, incident_type TEXT NOT NULL,
+  severity TEXT NOT NULL, summary TEXT NOT NULL, affected_service TEXT NOT NULL,
+  status TEXT NOT NULL, detected_at TEXT NOT NULL, reported_by TEXT NOT NULL,
+  owner_role TEXT, containment_note TEXT, resolution_note TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_incidents_tenant
+ON security_incidents(tenant_id,created_at);
+CREATE TABLE IF NOT EXISTS security_incident_events (
+  event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, incident_id TEXT NOT NULL,
+  event_type TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  FOREIGN KEY(incident_id) REFERENCES security_incidents(incident_id)
+);
+CREATE INDEX IF NOT EXISTS idx_security_incident_events
+ON security_incident_events(tenant_id,incident_id,occurred_at);
+CREATE TABLE IF NOT EXISTS knowledge_entries (
+  entry_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, topic_key TEXT NOT NULL,
+  question TEXT NOT NULL, answer TEXT NOT NULL, source_ref TEXT NOT NULL,
+  source_title TEXT NOT NULL, source_locator TEXT NOT NULL,
+  evidence_summary TEXT NOT NULL, uncertainty TEXT NOT NULL,
+  conflicts_json TEXT NOT NULL, version TEXT NOT NULL,
+  status TEXT NOT NULL, source_authentication TEXT NOT NULL,
+  created_by TEXT NOT NULL, reviewer_actor TEXT, reviewer_role TEXT,
+  review_note TEXT, supersedes_entry_id TEXT,
+  created_at TEXT NOT NULL, reviewed_at TEXT,
+  UNIQUE(tenant_id,topic_key,version)
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_topic_status
+ON knowledge_entries(tenant_id,topic_key,status,created_at);
+CREATE TABLE IF NOT EXISTS verification_runs (
+  evidence_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, provider TEXT NOT NULL,
+  run_id TEXT NOT NULL, run_number INTEGER NOT NULL, workflow_name TEXT NOT NULL,
+  event_name TEXT NOT NULL, conclusion TEXT NOT NULL, commit_sha TEXT NOT NULL,
+  branch_name TEXT NOT NULL, environment_fingerprint TEXT NOT NULL,
+  test_summary_json TEXT NOT NULL, requirement_ids_json TEXT NOT NULL,
+  artifact_digest TEXT, artifact_status TEXT NOT NULL, source_verification TEXT NOT NULL,
+  recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, record_hash TEXT NOT NULL,
+  UNIQUE(tenant_id, provider, run_id)
+);
+CREATE INDEX IF NOT EXISTS idx_verification_runs_tenant_time
+ON verification_runs(tenant_id, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_verification_runs_commit
+ON verification_runs(tenant_id, commit_sha);
+CREATE TABLE IF NOT EXISTS verification_finding_events (
+  event_id TEXT PRIMARY KEY, finding_id TEXT NOT NULL, tenant_id TEXT NOT NULL,
+  source_evidence_id TEXT NOT NULL, requirement_id TEXT NOT NULL, test_name TEXT NOT NULL,
+  severity TEXT NOT NULL, status TEXT NOT NULL, defect_ref TEXT, change_ref TEXT,
+  retest_evidence_id TEXT, note TEXT NOT NULL, actor TEXT NOT NULL,
+  recorded_at TEXT NOT NULL, previous_event_hash TEXT, record_hash TEXT NOT NULL,
+  UNIQUE(tenant_id, finding_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_verification_findings_tenant_time
+ON verification_finding_events(tenant_id, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_verification_findings_finding
+ON verification_finding_events(tenant_id, finding_id, recorded_at ASC);
+CREATE TABLE IF NOT EXISTS bank_readiness (
+  readiness_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, partner_ref TEXT NOT NULL,
+  integration_scope TEXT NOT NULL, gates_json TEXT NOT NULL, open_items_json TEXT NOT NULL,
+  readiness_status TEXT NOT NULL, external_connection_enabled INTEGER NOT NULL DEFAULT 0,
+  source_verification TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
+  record_hash TEXT NOT NULL, UNIQUE(tenant_id, partner_ref, integration_scope)
+);
+CREATE INDEX IF NOT EXISTS idx_bank_readiness_tenant_time
+ON bank_readiness(tenant_id, recorded_at DESC);
+CREATE TABLE IF NOT EXISTS bank_data_contracts (
+  contract_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, partner_ref TEXT NOT NULL,
+  contract_ref TEXT NOT NULL, version TEXT NOT NULL, purpose TEXT NOT NULL,
+  purpose_detail TEXT NOT NULL, authorised_role TEXT NOT NULL, allowed_fields_json TEXT NOT NULL,
+  retention_days INTEGER NOT NULL, retention_trigger TEXT NOT NULL,
+  transmission_channel TEXT NOT NULL, lawful_basis_status TEXT NOT NULL,
+  data_residency_status TEXT NOT NULL, external_connection_enabled INTEGER NOT NULL DEFAULT 0,
+  source_verification TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
+  record_hash TEXT NOT NULL, UNIQUE(tenant_id, partner_ref, contract_ref, version)
+);
+CREATE INDEX IF NOT EXISTS idx_bank_data_contracts_tenant_time
+ON bank_data_contracts(tenant_id, recorded_at DESC);
+CREATE TABLE IF NOT EXISTS automation_action_intents (
+  intent_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+  action_type TEXT NOT NULL, target_ref TEXT NOT NULL, purpose TEXT NOT NULL,
+  reason TEXT NOT NULL, status TEXT NOT NULL, requested_by TEXT NOT NULL,
+  reviewed_by TEXT, review_note TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE(tenant_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_automation_intents_tenant_time
+ON automation_action_intents(tenant_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS finzanjir_l15_probe_rows (
+  probe_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fin_l15_probe_run
+ON finzanjir_l15_probe_rows(run_id);
+"""
+
 SCHEMA_MIGRATIONS: tuple[tuple[int, str, str], ...] = (
     (1, "baseline_schema", BASELINE_SCHEMA_SQL),
+    (2, "module_store_schema", MODULE_SCHEMA_SQL),
 )
 
 
@@ -172,6 +298,28 @@ def _apply_migration_sql(db: Any, sql: str) -> None:
     for statement in sql.split(";"):
         if statement.strip():
             db.execute(statement)
+
+
+def _ensure_research_validation_source_ref(db: Any) -> None:
+    """Upgrade pre-ledger research validation tables without losing existing rows."""
+    if isinstance(db, PostgresConnection):
+        columns = {
+            row["column_name"] for row in db.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name='research_validations'"
+            ).fetchall()
+        }
+    else:
+        columns = {
+            row["name"] for row in db.execute(
+                "PRAGMA table_info(research_validations)"
+            ).fetchall()
+        }
+    if "source_ref" not in columns:
+        db.execute(
+            "ALTER TABLE research_validations ADD COLUMN "
+            "source_ref TEXT NOT NULL DEFAULT 'SYN-SOURCE-UNSPECIFIED'"
+        )
 
 
 def init_db() -> None:
@@ -224,6 +372,8 @@ def init_db() -> None:
                 )
 
             _apply_migration_sql(db, sql)
+            if version == 2:
+                _ensure_research_validation_source_ref(db)
             db.execute(
                 """INSERT INTO schema_migrations
                    (version, migration_name, checksum, applied_at)
@@ -251,15 +401,15 @@ def schema_status() -> dict[str, Any]:
     current = migrations[-1]["version"] if migrations else 0
     return {
         "backend": storage_backend(),
-        "scope": "core_store_tables_only",
-        "complete_database_migrations": False,
+        "scope": "all_application_owned_tables",
+        "complete_database_migrations": True,
         "current_version": current,
         "latest_supported_version": latest_supported,
         "migration_count": len(migrations),
         "consistent": current == latest_supported and len(migrations) == latest_supported,
         "migrations": migrations,
         "limitations": [
-            "Module-specific stores still initialise their own tables outside this central migration ledger.",
+            "All application-owned module tables are versioned by this central migration ledger.",
             "This ledger does not prove backup, restore, replication or storage durability.",
         ],
     }
