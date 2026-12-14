@@ -531,3 +531,11 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence digest: `sha256:743ac6becb94c93c2c7ad0a54e2adff82d4c14dce7e66bc553ff1c8b78035ac5`.
 - PR CI evidence digest: `sha256:848fe90691cd804951bfda59874de41b7d6cecb57b5da6d124f63971d2e0364e`.
 - No live IdP is configured; the verifier has only been tested with synthetic locally generated signing keys and a mocked JWKS client. Token revocation and role-change propagation remain unverified.
+## L06 serializer regression repair — 2026-12-14
+
+- Corrected the REQ-006 traceability mapping so every referenced test function exists in the test suite.
+- Corrected the verification finding fixture in the extended L06 serializer regression test: the finding now uses REQ-006, and is created before switching the test client into production-auth mode. This preserves the intended test split: demo-only write fixture first, then production-mode authenticated read verification.
+- Code/test checkpoint `b6850e6c4cf55f9a63d8d39280e97aea9565c0da`: Actions #821 push and #822 PR completed successfully; dashboard JavaScript syntax passed; SQLite 94 passed (3 warnings); PostgreSQL 94 passed (3 warnings).
+- Push CI artifact digest: `sha256:e4e0efba25981ca265b449c81b1fb4b645d77a7f743b22e3bfafc86c2ede0860`.
+- PR CI artifact digest: `sha256:5bb94e02d0ef601484d252393613fe5f83584a01c7e2346d720448a887724474`.
+- These are unsigned CI execution artifacts, not signed release attestations or independent reviewer evidence. PR remains Draft/open/unmerged; main and Render are unchanged.
