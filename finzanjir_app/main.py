@@ -17,7 +17,7 @@ from .authentication import Principal, AuthenticationError, AuthenticationConfig
 from .risk import evaluate, get_rule_manifest
 from .quality import assess_quality
 from .research import list_research_hypotheses
-from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
+from .store import storage_backend, schema_status, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
 from .research_validation import init_validation_store, create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
@@ -275,6 +275,7 @@ def readiness() -> dict[str, Any]:
         "storage": {
             "backend": storage_backend(),
             "durability": "unverified_until_backup_restore_test",
+            "schema": schema_status(),
             "production_requires_postgresql": True,
         },
         "production_gate": "durable PostgreSQL with tested backup/restore, RBAC, source authentication, approved signal weights/contracts, bank agreement, legal review, security audit, independent evaluation and operational acceptance required",
