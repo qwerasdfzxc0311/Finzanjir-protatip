@@ -2147,6 +2147,116 @@ def test_l14_bank_integration_readiness_rejects_non_synthetic_and_incomplete_gat
     assert client.post("/api/integration/readiness",headers=HEADERS,json=base).status_code==422
 
 
+
+def test_l06_extended_production_read_serializers_minimise_cross_layer_records(client, monkeypatch):
+    case = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-L06-EXTENDED-01", "synthetic": True,
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
+    }).json()["case"]
+    case_id = case["case_id"]
+
+    outcome = client.post(f"/api/cases/{case_id}/outcomes", headers=HEADERS, json={
+        "synthetic": True, "outcome_type": "SYNTHETIC_TEST_NOT_SUBSTANTIATED",
+        "source_type": "synthetic_human_review", "source_ref": "SYN-OUTCOME-L06-01",
+        "note": "Synthetic free text must not appear in the production serializer.",
+        "recorded_by_role": "demo-reviewer",
+    })
+    assert outcome.status_code == 200
+
+    event_payload = {"synthetic": True, "event": {
+        "transaction_ref": "SYN-EVENT-L06-EXT-01", "occurred_at": "2026-12-14T08:00:00Z",
+        "counterparty_ref": "SYN-COUNTERPARTY-01",
+    }, "history": {}}
+    assert client.post("/api/signal-events", json=event_payload).status_code == 200
+
+    readiness = client.post("/api/integration/readiness", headers=HEADERS, json={
+        "synthetic": True, "partner_ref": "SYN-L06-READY-01",
+        "integration_scope": "authorised_alert_metadata",
+        "gates": {"agreement": "documented_unverified", "data_contract": "missing",
+                  "security_review": "missing", "sandbox": "missing",
+                  "test_evidence": "missing", "operational_owner": "missing"},
+        "actor": "demo-readiness-operator",
+    })
+    assert readiness.status_code == 200
+    readiness_id = readiness.json()["readiness_id"]
+
+    contract = client.post("/api/integration/data-contracts", headers=HEADERS, json={
+        "synthetic": True, "partner_ref": "SYN-L06-CONTRACT-01", "contract_ref": "L06-CONTRACT-01",
+        "version": "v1", "purpose": "fraud_signal_exchange",
+        "purpose_detail": "Synthetic contract description must not be disclosed by default.",
+        "authorised_role": "bank_fraud_analyst",
+        "allowed_fields": ["bank_name", "card_last4", "event_timestamp"],
+        "retention_days": 30, "retention_trigger": "purpose_ended",
+        "transmission_channel": "mTLS_API", "lawful_basis_status": "legal_review_required",
+        "data_residency_status": "region_to_be_agreed", "actor": "demo-contract-operator",
+    })
+    assert contract.status_code == 200
+    contract_id = contract.json()["contract_id"]
+
+    run = client.post("/api/verification/runs", headers=HEADERS, json={
+        "synthetic": True, "run_id": 998877661, "run_number": 744,
+        "workflow_name": "FINZANJIR checks", "event_name": "pull_request",
+        "conclusion": "success", "commit_sha": "c" * 40,
+        "branch_name": "implementation/research-validation-gate-v1",
+        "environment_fingerprint": "synthetic-ci-environment",
+        "test_summary": {"sqlite_passed": 89, "sqlite_failed": 0},
+        "requirement_ids": ["REQ-006", "REQ-013"], "artifact_status": "not_attached",
+        "actor": "demo-ci-recorder",
+    })
+    assert run.status_code == 200
+    run_id = run.json()["evidence_id"]
+
+    knowledge = client.post("/api/knowledge/entries", headers=HEADERS, json={
+        "synthetic": True, "topic_key": "l06-serializer-test",
+        "question": "What does this synthetic knowledge record test?",
+        "answer": "This answer is synthetic and must not be returned in the index.",
+        "source_ref": "SYN-SOURCE-L06-01", "source_title": "Synthetic source title",
+        "source_locator": "Fixture section L06", "evidence_summary": "Synthetic evidence summary only.",
+        "uncertainty": "No source authenticity is claimed.", "conflicts": [],
+        "version": "1.0.0", "actor": "demo-knowledge-author",
+    })
+    assert knowledge.status_code == 200
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    state = {"roles": ("reviewer",)}
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="production-reader", tenant_id="demo-bank", roles=state["roles"],
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    headers = {"Authorization": "Bearer verified-test-token"}
+
+    outcomes = client.get(f"/api/cases/{case_id}/outcomes", headers=headers).json()["outcomes"]
+    assert len(outcomes) == 1
+    assert outcomes[0]["outcome_type"] == "SYNTHETIC_TEST_NOT_SUBSTANTIATED"
+    assert "note" not in outcomes[0] and "tenant_id" not in outcomes[0]
+
+    linked_events = client.get("/api/signal-events", headers=headers).json()["events"]
+    signal_row = next(x for x in linked_events if x["created_at"])
+    assert "detected_candidate_count" in signal_row
+    assert "event_ref" not in signal_row and "payload" not in signal_row
+    detail = client.get("/api/signal-events/SYN-EVENT-L06-EXT-01", headers=headers).json()
+    assert "payload" not in detail and "detection" not in detail
+
+    state["roles"] = ("analyst",)
+    knowledge_rows = client.get("/api/knowledge/entries", headers=headers).json()["entries"]
+    knowledge_row = next(x for x in knowledge_rows if x["topic_key"] == "l06-serializer-test")
+    assert "status" in knowledge_row and "source_authentication" in knowledge_row
+    assert not {"question", "answer", "source_title", "created_by", "review_note"} & set(knowledge_row)
+
+    state["roles"] = ("bank_operator",)
+    readiness_row = client.get(f"/api/integration/readiness/{readiness_id}", headers=headers).json()
+    assert "gates" in readiness_row and "readiness_status" in readiness_row
+    assert not {"tenant_id", "record_hash", "recorded_by"} & set(readiness_row)
+    contract_row = client.get(f"/api/integration/data-contracts/{contract_id}", headers=headers).json()
+    assert "allowed_fields" in contract_row and "lawful_basis_status" in contract_row
+    assert not {"tenant_id", "record_hash", "recorded_by", "purpose_detail"} & set(contract_row)
+
+    state["roles"] = ("auditor",)
+    verification_row = client.get(f"/api/verification/runs/{run_id}", headers=headers).json()
+    assert "commit_sha" in verification_row and "requirement_ids" in verification_row
+    assert not {"tenant_id", "record_hash", "recorded_by", "test_summary", "environment_fingerprint"} & set(verification_row)
+
+
+
 def test_l15_bounded_concurrency_probe_is_synthetic_and_has_no_side_effects(client):
     audit_before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
     result=client.get("/api/performance/concurrency-benchmark?workers=4&iterations=80")
