@@ -35,7 +35,7 @@ from .governance_workflows import (upsert_retention_policy, list_retention_polic
 from .bank_readiness import (create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
 from .automation_governance import create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
-from .bank_sandbox import get_demo_bank_overview
+from .bank_sandbox import get_demo_bank_overview, get_demo_bank_transaction
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -179,6 +179,14 @@ class DemoRunRequest(BaseModel):
     indicator_evidence: dict[str, IndicatorEvidenceRequest] = Field(default_factory=dict, max_length=6)
     threshold: int = Field(default=61, ge=1, le=100)
 
+
+class DemoBankAssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    features: dict[str, StrictBool] = Field(max_length=6)
+    threshold: int = Field(default=61, ge=1, le=100)
+
+
 class HumanReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["NOT_SUBSTANTIATED", "ESCALATE_TO_BANK", "NEED_MORE_INFO"]
@@ -221,6 +229,8 @@ def mobile_bootstrap() -> dict[str, Any]:
         "capabilities": {
             "signal_catalogue_read": True,
             "demo_bank_sandbox_read": True,
+            "demo_bank_synthetic_assessment": True,
+            "live_bank_assessment": False,
             "live_bank_connection": False,
             "layer_catalogue_read": True,
             "requirement_catalogue_read": True,
@@ -251,6 +261,27 @@ def mobile_bootstrap() -> dict[str, Any]:
 def demo_bank_overview() -> dict[str, Any]:
     """Read-only synthetic card and transaction view for the Android prototype."""
     return get_demo_bank_overview()
+
+
+@app.post("/api/v1/demo-bank/transactions/{transaction_ref}/assess",
+          dependencies=[Depends(write_guard)])
+def assess_demo_bank_transaction(
+    transaction_ref: str,
+    request: DemoBankAssessmentRequest,
+    tenant: str = Depends(tenant_id),
+) -> dict[str, Any]:
+    """Run the existing synthetic Risk Engine/Case flow for a known demo-bank transaction."""
+    if request.synthetic is not True:
+        raise HTTPException(400, "Only explicitly synthetic bank transactions may be assessed.")
+    if get_demo_bank_transaction(transaction_ref) is None:
+        raise HTTPException(404, "Unknown synthetic demo-bank transaction.")
+    demo_request = DemoRunRequest(
+        transaction_ref=transaction_ref,
+        synthetic=True,
+        features=request.features,
+        threshold=request.threshold,
+    )
+    return run_demo(demo_request, tenant)
 
 
 @app.get("/api/readiness")
