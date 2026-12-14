@@ -31,8 +31,8 @@ _SENSITIVE_FIELD_KEYS = frozenset(_normalise_field_name(name) for name in SENSIT
 FIELD_SETS:dict[str,dict[str,list[str]]]={
  "case":{
   "citizen":["case_id","status","created_at","appeal_status","masked_card_last4"],
-  "analyst":["case_id","status","risk_band","risk_score","reason_codes","pseudonymous_refs","created_at"],
-  "reviewer":["case_id","status","risk_band","risk_score","reason_codes","evidence_refs","created_at"],
+  "analyst":["case_id","status","risk_band","risk_score","reason_codes","pseudonymous_refs","rule_version","rule_manifest_sha256","created_at"],
+  "reviewer":["case_id","status","risk_band","risk_score","reason_codes","evidence_refs","rule_version","rule_manifest_sha256","created_at"],
   "auditor":["case_id","event_type","actor_role","occurred_at","record_hash"],
   "bank_operator":["case_id","authorised_transaction_ref","bank_review_status"],
  },
