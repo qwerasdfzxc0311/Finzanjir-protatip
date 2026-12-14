@@ -257,7 +257,7 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
     """Return only the role/resource allowlist; unknown roles/resources fail closed."""
     normal_role = role.strip().lower()
     normal_resource = resource.strip().lower()
-    allowed = set(FIELD_SETS.get(normal_resource, {}).get(normal_role, []))
+    allowed = set(FIELD_SETS.get(normal_resource, {}).get(normal_role, [])) - SENSITIVE_FIELDS
     if not allowed or not isinstance(record, dict):
         return {}
 
