@@ -182,7 +182,8 @@ def verify_verification_run(tenant_id: str, evidence_id: str) -> dict[str, Any] 
 _FINDING_TRANSITIONS = {
     "OPEN": {"FIX_IN_PROGRESS", "REOPENED"},
     "FIX_IN_PROGRESS": {"RETEST_PASSED_PENDING_INDEPENDENT_REVIEW", "REOPENED"},
-    "RETEST_PASSED_PENDING_INDEPENDENT_REVIEW": {"REOPENED"},
+    "RETEST_PASSED_PENDING_INDEPENDENT_REVIEW": {"REOPENED", "REVIEW_ACCEPTED_UNVERIFIED", "REVIEW_REJECTED_UNVERIFIED"},
+    "REVIEW_REJECTED_UNVERIFIED": {"FIX_IN_PROGRESS"},
     "REOPENED": {"FIX_IN_PROGRESS"},
 }
 
@@ -319,6 +320,45 @@ def append_verification_finding_event(tenant_id: str, finding_id: str,
             "source_verification": "operator_supplied_unverified"}
 
 
+
+def record_verification_finding_review(tenant_id: str, finding_id: str,
+                                      decision: str, note: str, reviewer_actor: str) -> dict[str, Any] | None:
+    if decision not in {"ACCEPT", "REJECT"}:
+        raise ValueError("Review decision must be ACCEPT or REJECT.")
+    with connect() as db:
+        rows = db.execute(
+            "SELECT * FROM verification_finding_events WHERE tenant_id=? AND finding_id=? "
+            "ORDER BY recorded_at ASC,event_id ASC", (tenant_id, finding_id),
+        ).fetchall()
+        if not rows:
+            return None
+        events = [_finding_event_dict(row) for row in rows]
+        latest = events[-1]
+        if latest["status"] != "RETEST_PASSED_PENDING_INDEPENDENT_REVIEW":
+            raise ValueError("Review is allowed only after a successful retest is recorded.")
+        if reviewer_actor in {event["actor"] for event in events}:
+            raise ValueError("Second-person review requires a different actor identifier from all prior finding events.")
+        status = "REVIEW_ACCEPTED_UNVERIFIED" if decision == "ACCEPT" else "REVIEW_REJECTED_UNVERIFIED"
+        _append_finding_event(
+            db, tenant_id=tenant_id, finding_id=finding_id,
+            source_evidence_id=latest["source_evidence_id"],
+            requirement_id=latest["requirement_id"], test_name=latest["test_name"],
+            severity=latest["severity"], status=status,
+            defect_ref=latest["defect_ref"], change_ref=latest["change_ref"],
+            retest_evidence_id=latest["retest_evidence_id"], note=note,
+            actor=reviewer_actor,
+        )
+        reviewed = db.execute(
+            "SELECT * FROM verification_finding_events WHERE tenant_id=? AND finding_id=? "
+            "ORDER BY recorded_at ASC,event_id ASC", (tenant_id, finding_id),
+        ).fetchall()
+    return {"finding_id": finding_id, "current_status": status,
+            "events": [_finding_event_dict(row) for row in reviewed],
+            "review_decision": decision, "reviewer_actor": reviewer_actor,
+            "reviewer_identity_authentication": "not_available_operator_supplied_identifier",
+            "independent_review": "second_person_attestation_unverified",
+            "source_verification": "operator_supplied_unverified"}
+
 def list_verification_findings(tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
     with connect() as db:
         rows = db.execute(
@@ -342,7 +382,7 @@ def get_verification_finding(tenant_id: str, finding_id: str) -> dict[str, Any] 
         return None
     events = [_finding_event_dict(row) for row in rows]
     return {"finding_id": finding_id, "current_status": events[-1]["status"],
-            "events": events, "independent_review": "required_not_performed",
+            "events": events, "independent_review": ("second_person_attestation_unverified" if events[-1]["status"] in {"REVIEW_ACCEPTED_UNVERIFIED","REVIEW_REJECTED_UNVERIFIED"} else "required_not_performed"),
             "source_verification": "operator_supplied_unverified"}
 
 
