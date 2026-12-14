@@ -400,10 +400,12 @@ def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypa
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_key = private_key.public_key()
 
+    jwks_client_instances = []
     class FakeJwksClient:
         def __init__(self, url, cache_keys=True, lifespan=300, timeout=30):
             assert url == "https://identity.example.test/.well-known/jwks.json"
             assert cache_keys is True and lifespan == 300 and timeout == 5
+            jwks_client_instances.append(self)
         def get_signing_key_from_jwt(self, token):
             return SimpleNamespace(key=public_key)
 
@@ -443,6 +445,9 @@ def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypa
     }, wrong_signer, algorithm="RS256")
     with pytest.raises(AuthenticationError):
         verify_access_token(forged)
+
+    # The same endpoint reuses one client so the configured JWKS cache persists.
+    assert len(jwks_client_instances) == 1
 
 
 def test_oidc_verifier_rejects_oversized_tokens_and_insecure_provider_urls(monkeypatch):
