@@ -7,6 +7,7 @@ and JWKS endpoint. Mutating endpoints remain separately disabled by write_guard.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import os
 import re
 from urllib.parse import urlsplit
@@ -65,6 +66,13 @@ def oidc_configuration_status() -> dict[str, object]:
 
 
 
+@lru_cache(maxsize=4)
+def _jwks_client(jwks_url: str) -> PyJWKClient:
+    # Keep the JWKS client per configured endpoint so its five-minute key cache
+    # is shared across requests instead of being discarded after every token.
+    return PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=5)
+
+
 def verify_access_token(token: str) -> Principal:
     if not isinstance(token, str) or not token or len(token) > 8192:
         raise AuthenticationError("Bearer token is empty or exceeds the 8 KiB safety limit.")
@@ -85,8 +93,7 @@ def verify_access_token(token: str) -> Principal:
         raise AuthenticationConfigurationError("OIDC roles claim name is invalid.")
 
     try:
-        jwks = PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=5)
-        signing_key = jwks.get_signing_key_from_jwt(token)
+        signing_key = _jwks_client(jwks_url).get_signing_key_from_jwt(token)
         claims = jwt.decode(
             token,
             signing_key.key,
