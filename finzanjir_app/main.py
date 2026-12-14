@@ -76,17 +76,28 @@ def current_principal(authorization: str | None = Header(default=None, alias="Au
 
 
 
-def _principal_role(principal: Principal, *roles: str) -> str | None:
-    for role in roles:
-        if role in principal.roles:
-            return role
-    return None
+_ROLE_PRIVILEGE_TIEBREAK = {
+    "auditor": 0, "citizen": 1, "privacy_officer": 2, "security_officer": 3,
+    "analyst": 4, "reviewer": 5, "bank_operator": 6, "system_admin": 7,
+}
+
+
+def _serialization_role(principal: Principal, resource: str, *roles: str) -> str | None:
+    # A multi-role principal receives the narrowest field view among the roles
+    # accepted by this endpoint. Equal-size views use a stable least-privilege order.
+    matched = [role for role in roles if role in principal.roles]
+    if not matched:
+        return None
+    def privilege_key(role: str) -> tuple[int, int]:
+        fields = visible_fields(role, resource).get("visible_fields", [])
+        return (len(fields) if fields else 10_000, _ROLE_PRIVILEGE_TIEBREAK.get(role, 99))
+    return min(matched, key=privilege_key)
 
 
 def _filter_production_records(principal: Principal, resource: str, records: list[dict[str, Any]], *roles: str) -> list[dict[str, Any]]:
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() != "production":
         return records
-    role = _principal_role(principal, *roles)
+    role = _serialization_role(principal, resource, *roles)
     if role is None:
         return []
     return [filter_record_fields(role, resource, item) for item in records]
@@ -434,7 +445,7 @@ def get_case_appeals(case_id: str, tenant: str = Depends(tenant_id), principal: 
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "reviewer")
+        role = _serialization_role(principal, "appeal", "reviewer")
         result = [filter_record_fields(role or "", "appeal", item) for item in result]
     return {"case_id": case_id, "appeals": result, "data_mode": "synthetic"}
 
@@ -500,7 +511,7 @@ def get_signal_event_detail(event_ref: str, tenant: str = Depends(tenant_id), pr
     if result is None:
         raise HTTPException(404, "Signal event not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "analyst", "reviewer")
+        role = _serialization_role(principal, "signal_event", "analyst", "reviewer")
         result = filter_record_fields(role or "", "signal_event", result)
     return result
 
@@ -579,7 +590,7 @@ def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id), 
     if result is None:
         raise HTTPException(404, "Verification evidence not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "auditor", "system_admin")
+        role = _serialization_role(principal, "verification_run", "auditor", "system_admin")
         result = filter_record_fields(role or "", "verification_run", result)
     return result
 
@@ -637,7 +648,7 @@ def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id),p
     result=get_verification_finding(tenant,finding_id)
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "auditor", "system_admin")
+        role = _serialization_role(principal, "verification_finding", "auditor", "system_admin")
         result = filter_record_fields(role or "", "verification_finding", result)
     return result
 
@@ -743,7 +754,7 @@ def cross_match(
 ) -> dict[str, Any]:
     result = cross_match_entity(tenant, entity_type, entity_ref)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "analyst", "reviewer")
+        role = _serialization_role(principal, "cross_match", "analyst", "reviewer")
         result = filter_record_fields(role or "", "cross_match", result)
     return result
 
@@ -808,7 +819,7 @@ def get_case_graph(case_id: str, tenant: str = Depends(tenant_id), principal: Pr
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "analyst", "reviewer")
+        role = _serialization_role(principal, "case_graph", "analyst", "reviewer")
         result = filter_record_fields(role or "", "case_graph", result)
     return result
 
@@ -910,7 +921,7 @@ def case_timeline(case_id: str, tenant: str = Depends(tenant_id), principal: Pri
     if events is None:
         raise HTTPException(404, "Case not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "reviewer", "analyst")
+        role = _serialization_role(principal, "audit_event", "reviewer", "analyst")
         events = [filter_record_fields(role or "", "audit_event", item) for item in events]
     return {"case_id": case_id, "events": events}
 
@@ -947,7 +958,7 @@ def case_evidence(case_id: str, tenant: str = Depends(tenant_id), principal: Pri
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "reviewer", "analyst")
+        role = _serialization_role(principal, "evidence", "reviewer", "analyst")
         result = [filter_record_fields(role or "", "evidence", item) for item in result]
     return {"case_id": case_id, "evidence": result}
 
@@ -955,7 +966,7 @@ def case_evidence(case_id: str, tenant: str = Depends(tenant_id), principal: Pri
 def cases(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_cases(tenant)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "reviewer", "analyst")
+        role = _serialization_role(principal, "case", "reviewer", "analyst")
         result = [filter_record_fields(role or "", "case", item) for item in result]
     return {"cases": result, "data_mode": "synthetic"}
 
@@ -1023,7 +1034,7 @@ class PrivacyDispositionReview(BaseModel):
 def privacy_retention_policy_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     policies = list_retention_policies(tenant)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "privacy_officer", "auditor")
+        role = _serialization_role(principal, "privacy_policy", "privacy_officer", "auditor")
         policies = [filter_record_fields(role or "", "privacy_policy", item) for item in policies]
     return {"policies":policies,"enforcement_enabled":False,"data_mode":"synthetic"}
 
@@ -1037,7 +1048,7 @@ def privacy_retention_policy_create(request: RetentionPolicyRequest,tenant: str 
 def privacy_disposition_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     requests = list_disposition_requests(tenant)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "privacy_officer", "auditor")
+        role = _serialization_role(principal, "privacy_request", "privacy_officer", "auditor")
         requests = [filter_record_fields(role or "", "privacy_request", item) for item in requests]
     return {"requests":requests,"physical_deletion_enabled":False,"archive_execution_enabled":False}
 
@@ -1094,7 +1105,7 @@ class SecurityIncidentUpdate(BaseModel):
 def security_incident_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     incidents = list_security_incidents(tenant)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "security_officer", "auditor")
+        role = _serialization_role(principal, "security_incident", "security_officer", "auditor")
         incidents = [filter_record_fields(role or "", "security_incident", item) for item in incidents]
     return {"incidents":incidents,"automatic_containment":False,
             "credential_revocation":False,"bank_action":False,"data_mode":"synthetic"}
@@ -1109,7 +1120,7 @@ def security_incident_detail(incident_id: str,tenant: str = Depends(tenant_id), 
     result=get_security_incident(tenant,incident_id)
     if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "security_officer", "auditor")
+        role = _serialization_role(principal, "security_incident", "security_officer", "auditor")
         result = filter_record_fields(role or "", "security_incident", result)
     return result
 
@@ -1185,7 +1196,7 @@ def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id),principal: 
         raise HTTPException(422,"topic_key format is invalid.")
     result = answer_from_knowledge(tenant,topic_key)
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "analyst", "reviewer")
+        role = _serialization_role(principal, "knowledge_answer", "analyst", "reviewer")
         result = filter_record_fields(role or "", "knowledge_answer", result)
     return result
 
@@ -1255,7 +1266,7 @@ def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id),pr
     result=get_bank_data_contract(tenant,contract_id)
     if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "bank_operator", "system_admin", "auditor")
+        role = _serialization_role(principal, "bank_data_contract", "bank_operator", "system_admin", "auditor")
         result = filter_record_fields(role or "", "bank_data_contract", result)
     return result
 
@@ -1294,7 +1305,7 @@ def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tena
     result=get_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
-        role = _principal_role(principal, "bank_operator", "system_admin", "auditor")
+        role = _serialization_role(principal, "bank_readiness", "bank_operator", "system_admin", "auditor")
         result = filter_record_fields(role or "", "bank_readiness", result)
     return result
 
