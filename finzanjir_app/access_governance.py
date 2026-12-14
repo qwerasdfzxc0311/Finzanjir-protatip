@@ -50,11 +50,11 @@ def get_access_policy()->dict[str,Any]:
       "explicit_denials":sorted(DENIED_ACTIONS),
       "sensitive_fields_never_exposed":sorted(SENSITIVE_FIELDS),
       "field_sets":FIELD_SETS,
-      "identity_verification":"not_implemented",
-      "rbac_enforcement":"policy_contract_only",
+      "identity_verification":"OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured",
+      "rbac_enforcement":"selected_production_read_routes_enforce_verified_role_claims; writes_disabled",
       "production_writes_enabled":False,
       "export_execution":"disabled_pending_privacy_review",
-      "tenant_isolation":"demo_pinned; production isolation not verified",
+      "tenant_isolation":"demo_pinned_in_demo; production_reads_bind_to_verified_oidc_tenant_claim; write_paths_disabled",
     }
 
 def evaluate_access(role:str,action:str,resource:str)->dict[str,Any]:
