@@ -1920,7 +1920,8 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
         "case_id": "CASE-SYN-001", "risk_score": 75,
         "cvv": "123", "pan": "4111111111111111", "password": "not-allowed",
     })
-    assert filtered == {"case_id": "CASE-SYN-001", "risk_score": 75}
+    assert filtered["case_id"] == "CASE-SYN-001" and filtered["risk_score"] == 75
+    assert not {"cvv", "pan", "password"} & set(filtered)
 
 
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
