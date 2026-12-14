@@ -100,6 +100,31 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "system_admin":["event_id","finding_id","requirement_id","test_name","severity","status","defect_ref","change_ref","retest_evidence_id","recorded_at"],
  },
 
+ "case_graph":{
+  "analyst":["case_id","nodes","edges","inference_performed","cross_case_matching","data_mode"],
+  "reviewer":["case_id","nodes","edges","inference_performed","cross_case_matching","data_mode"],
+ },
+ "case_graph_node":{
+  "analyst":["entity_type","entity_ref"],
+  "reviewer":["entity_type","entity_ref"],
+ },
+ "case_graph_edge":{
+  "analyst":["source","target","relationship_type","observed_at","declared_confidence","source_authentication","risk_score_effect"],
+  "reviewer":["source","target","relationship_type","observed_at","declared_confidence","source_authentication","risk_score_effect"],
+ },
+ "cross_match":{
+  "analyst":["query","match_basis","matches","match_count","finding","risk_score_effect","cross_tenant_search","data_mode"],
+  "reviewer":["query","match_basis","matches","match_count","finding","risk_score_effect","cross_tenant_search","data_mode"],
+ },
+ "cross_match_item":{
+  "analyst":["case_id","source","target","relationship_type","observed_at","declared_confidence","source_authentication"],
+  "reviewer":["case_id","source","target","relationship_type","observed_at","declared_confidence","source_authentication"],
+ },
+ "research_validation":{
+  "reviewer":["validation_id","hypothesis_id","source_ref","period_start","period_end","minimised_fields","reviewer_role","decision","version","created_at","risk_engine_enabled","status_meaning"],
+  "auditor":["validation_id","hypothesis_id","period_start","period_end","decision","version","created_at","risk_engine_enabled"],
+ },
+
 }
 
 def get_access_policy()->dict[str,Any]:
@@ -214,6 +239,27 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
                 filter_record_fields(normal_role, nested_resource, item)
                 for item in events if isinstance(item, dict)
             ]
+    if normal_resource == "case_graph":
+        candidate = dict(record)
+        candidate["nodes"] = [
+            filter_record_fields(normal_role, "case_graph_node", item)
+            for item in record.get("nodes", []) if isinstance(item, dict)
+        ]
+        candidate["edges"] = [
+            filter_record_fields(normal_role, "case_graph_edge", item)
+            for item in record.get("edges", []) if isinstance(item, dict)
+        ]
+    if normal_resource in {"case_graph_edge", "cross_match_item"}:
+        candidate = dict(record)
+        for key in ("source", "target"):
+            if isinstance(record.get(key), dict):
+                candidate[key] = filter_record_fields(normal_role, "case_graph_node", record[key])
+    if normal_resource == "cross_match":
+        candidate = dict(record)
+        candidate["matches"] = [
+            filter_record_fields(normal_role, "cross_match_item", item)
+            for item in record.get("matches", []) if isinstance(item, dict)
+        ]
     if normal_resource == "signal_event":
         candidate = {
             "detector_version": record.get("detector_version"),
