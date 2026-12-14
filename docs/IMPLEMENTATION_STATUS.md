@@ -539,3 +539,12 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:e4e0efba25981ca265b449c81b1fb4b645d77a7f743b22e3bfafc86c2ede0860`.
 - PR CI artifact digest: `sha256:5bb94e02d0ef601484d252393613fe5f83584a01c7e2346d720448a887724474`.
 - These are unsigned CI execution artifacts, not signed release attestations or independent reviewer evidence. PR remains Draft/open/unmerged; main and Render are unchanged.
+## L04 OIDC JWKS client cache — 2026-12-14
+
+- Production OIDC verification now reuses a bounded, process-local JWKS client per configured HTTPS JWKS URL (`lru_cache`, max four endpoints). This allows PyJWKClient's configured five-minute key cache to persist across API requests instead of constructing a new client for every bearer token.
+- The cache does not cache user authentication decisions or bearer-token validity; every request still performs JWT signature and claim validation. Changing the configured JWKS URL selects a different cache entry.
+- Regression coverage asserts that repeated valid/invalid token checks against one endpoint instantiate only one JWKS client.
+- Code/test checkpoint `0286f53399f2fbc7513b40ae571fb580048e8abb`: Actions #827 push and #828 PR completed successfully; dashboard JavaScript syntax passed; SQLite 94 passed (3 warnings); PostgreSQL 94 passed (3 warnings).
+- Push CI artifact digest: `sha256:2b881c0b91738b92c6c55ee9cb6214beca79310fc56b33939a0b73a006711333`.
+- PR CI artifact digest: `sha256:7bc468108a2249533f741dfa6adfa0d7d80bf3e91be0ce493570555ea8fc114a`.
+- This is a performance/reliability improvement to the OIDC key-discovery path, not independent validation of a real bank identity provider. Production writes remain disabled.
