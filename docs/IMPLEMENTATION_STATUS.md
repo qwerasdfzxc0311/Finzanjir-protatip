@@ -494,3 +494,13 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - PR CI evidence digest: `sha256:1d437feea68468a09e43a12fa990ddf90f79f5ea10ecbcff2d9c4d32f1a41f67`.
 - These CI artifacts are unsigned test-execution records; they do not authenticate external sources, a live bank IdP or bank permissions.
 - Remaining L06 work: review every remaining read route and nested response schema, verify the knowledge-answer output policy, and complete export/egress authorization only after independently verified recipient, lawful basis and consent controls.
+## L06 source-aware knowledge answer serializer — 2026-12-14
+
+- Added an explicit production allowlist for the source-aware knowledge answer endpoint. Approved demo answers remain visible to analyst/reviewer roles together with the bounded source reference/title/locator/authentication/version, uncertainty and non-authoritative status.
+- The response does not expose tenant IDs, authors, reviewer identities or unrelated knowledge-entry metadata. Conflict text is not exposed by the serializer; when present, it is represented only as a count.
+- This preserves the distinction between a demo-approved answer and an authoritative or authenticated source. Source authentication remains `not_verified`; Risk Engine effect remains false.
+- Added `test_l06_production_knowledge_answer_keeps_provenance_and_filters_unapproved_fields`.
+- Code/test checkpoint `cf69f061bddc57be1595e2fbb86fd0e2e5479d0b`: Actions #769 push and #770 PR passed. Dashboard JavaScript syntax passed; SQLite: 92 passed (3 warnings); PostgreSQL: 92 passed (3 warnings).
+- Push CI evidence digest: `sha256:80d6674766e18df5af1c80a2ad515cf68a4b03b36ccf74e061452e62461a0104`.
+- PR CI evidence digest: `sha256:f34badeefca43218d4b938df83ed9e48cec1ff6e4153e389e3ec1a94655c7671`.
+- CI artifacts are unsigned test-execution records, not signed attestations or independent source authentication.
