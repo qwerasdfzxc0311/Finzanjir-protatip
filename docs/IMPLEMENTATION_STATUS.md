@@ -504,3 +504,12 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence digest: `sha256:80d6674766e18df5af1c80a2ad515cf68a4b03b36ccf74e061452e62461a0104`.
 - PR CI evidence digest: `sha256:f34badeefca43218d4b938df83ed9e48cec1ff6e4153e389e3ec1a94655c7671`.
 - CI artifacts are unsigned test-execution records, not signed attestations or independent source authentication.
+## L07 automation intent production list serializer — 2026-12-14
+
+- Added role/resource allowlists for the production automation-intent list. Reviewer/security-officer views retain the intent ID, safe action type, synthetic target reference, purpose, status, timestamps and explicit disabled-execution flags.
+- Production list responses omit tenant IDs, idempotency keys, free-text reason/review notes and requester/reviewer/canceller actor identifiers.
+- Added `test_l06_production_automation_intent_list_omits_actor_and_free_text`; REQ-007 and REQ-021 traceability now include the test.
+- Code/test checkpoint `a6328282dd64f45c1509857c54e0141580397688`: Actions #780 push and #781 PR passed; SQLite 93 passed (3 warnings); PostgreSQL 93 passed (3 warnings).
+- Push CI evidence digest: `sha256:6425edf735bb232f0af70a9e99e2ab1b8057b87b023b12e30c5a1f62a9c45049`.
+- PR CI evidence digest: `sha256:ba67aac7344fc652f8da0ffc24109bdc5dfa6e545d5d45c850023945536f2e27`.
+- Execution remains disabled. This serializer does not authenticate actor identity, enable action execution or replace a full L07 action authorization model.
