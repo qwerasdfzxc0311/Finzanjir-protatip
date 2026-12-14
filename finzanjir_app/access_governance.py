@@ -45,6 +45,22 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "reviewer":["event_id","event_type","occurred_at"],
   "auditor":["event_id","event_type","occurred_at","record_hash"],
  },
+ "privacy_policy":{
+  "privacy_officer":["policy_id","category","purpose","lawful_basis_status","retention_days","trigger_event","policy_version","active","created_at","enforcement_enabled"],
+  "auditor":["policy_id","category","policy_version","active","created_at","enforcement_enabled"],
+ },
+ "privacy_request":{
+  "privacy_officer":["request_id","category","subject_ref","action","reason","policy_ref","status","created_at","reviewed_at","physical_action_executed"],
+  "auditor":["request_id","category","action","status","created_at","reviewed_at","physical_action_executed"],
+ },
+ "security_incident":{
+  "security_officer":["incident_id","incident_type","severity","summary","affected_service","status","detected_at","owner_role","containment_note","resolution_note","created_at","updated_at","bank_action_executed","credential_revocation_executed","data_mode","events"],
+  "auditor":["incident_id","incident_type","severity","status","detected_at","created_at","updated_at","bank_action_executed","credential_revocation_executed","data_mode","events"],
+ },
+ "security_incident_event":{
+  "security_officer":["event_type","note","occurred_at"],
+  "auditor":["event_type","occurred_at"],
+ },
 }
 
 def get_access_policy()->dict[str,Any]:
@@ -150,6 +166,14 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
         return {}
 
     candidate: dict[str, Any] = record
+    if normal_resource == "security_incident":
+        events = record.get("events")
+        if isinstance(events, list):
+            candidate = dict(record)
+            candidate["events"] = [
+                filter_record_fields(normal_role, "security_incident_event", item)
+                for item in events if isinstance(item, dict)
+            ]
     if normal_resource == "case":
         summary = record.get("summary") if isinstance(record.get("summary"), dict) else {}
         indicators = summary.get("indicators", []) if isinstance(summary, dict) else []
