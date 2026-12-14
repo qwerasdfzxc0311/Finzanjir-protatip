@@ -81,7 +81,7 @@ def test_authenticated_ci_record_does_not_override_other_blockers():
     }]
     inputs["traceability"]["requirements_without_direct_test"] = []
 
-    result = evaluate_release_gate("pilot", **inputs())
+    result = evaluate_release_gate("pilot", **inputs)
     test_gate = next(gate for gate in result["gates"] if gate["gate_id"] == "G-06")
 
     assert test_gate["status"] == "PENDING_REVIEW"
