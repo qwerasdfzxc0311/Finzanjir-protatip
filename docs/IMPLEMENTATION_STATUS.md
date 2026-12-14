@@ -413,3 +413,11 @@ PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deploym
 - Timeout/expiry, retry orchestration, transactional outbox, fault-injection and authenticated RBAC remain open.
 
 PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
+
+## L07 production write-lock regression — 2026-12-14
+
+- Extended the production-mode write-lock test to cover all L07 mutation routes: create, review and requester cancellation. The test creates a demo intent, switches to production mode with a valid synthetic API-key fixture, then confirms all three mutations return HTTP 503 until RBAC is implemented.
+- Code checkpoint `c7bd4bd5421b3492080596cda390aec4fa91811d`: Actions #665 push and #666 pull request passed dashboard JavaScript syntax; SQLite 84 passed (3 warnings); PostgreSQL 84 passed (3 warnings).
+- Push artifact digest: `sha256:eb090df11c0a409a5d16deb9390ba71ab90e6edd4b8be10e33f7c17f86b362e9`.
+- PR artifact digest: `sha256:863f6d7781e8864eee445c9d4037e0257d17ce4439532689e1f1154c4e83b3b9`.
+- Artifacts are unsigned CI execution records. Production-mode writes remain intentionally disabled; no authentication or role enforcement is being claimed.
