@@ -112,3 +112,11 @@ def get_demo_bank_overview() -> dict[str, Any]:
             "Only the bank may authenticate cardholders and execute bank-side actions."
         ),
     }
+
+
+def get_demo_bank_transaction(transaction_ref: str) -> dict[str, Any] | None:
+    """Return one known fabricated transaction; unknown references never pass through."""
+    return next(
+        (dict(item) for item in _TRANSACTIONS if item["transaction_ref"] == transaction_ref),
+        None,
+    )
