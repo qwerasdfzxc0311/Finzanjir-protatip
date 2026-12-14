@@ -21,6 +21,13 @@ DENIED_ACTIONS={"bank_action.execute","transaction.block","transaction.freeze","
 SENSITIVE_FIELDS={"pan","card_number","cvv","cvc","otp","otp_value","pin","pin_code","password","password_value",
  "private_key","secret","national_id","passport_number","full_account_number"}
 
+
+def _normalise_field_name(name: str) -> str:
+    return "".join(character for character in name.lower() if character.isalnum())
+
+
+_SENSITIVE_FIELD_KEYS = frozenset(_normalise_field_name(name) for name in SENSITIVE_FIELDS)
+
 FIELD_SETS:dict[str,dict[str,list[str]]]={
  "case":{
   "citizen":["case_id","status","created_at","appeal_status","masked_card_last4"],
@@ -257,7 +264,8 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
     """Return only the role/resource allowlist; unknown roles/resources fail closed."""
     normal_role = role.strip().lower()
     normal_resource = resource.strip().lower()
-    allowed = set(FIELD_SETS.get(normal_resource, {}).get(normal_role, [])) - SENSITIVE_FIELDS
+    allowed = {field for field in FIELD_SETS.get(normal_resource, {}).get(normal_role, [])
+               if _normalise_field_name(field) not in _SENSITIVE_FIELD_KEYS}
     if not allowed or not isinstance(record, dict):
         return {}
 
