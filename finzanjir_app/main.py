@@ -27,7 +27,7 @@ from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark, run_storage_roundtrip_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
-from .access_governance import get_access_policy, evaluate_access, visible_fields
+from .access_governance import get_access_policy, evaluate_access, visible_fields, evaluate_disclosure
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
@@ -1291,6 +1291,18 @@ def impact_evaluate_synthetic(request: SyntheticImpactRequest) -> dict[str, Any]
 
 
 # L04/L06/L09 — declarative role and field-disclosure contract.
+class DisclosureEvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    role: Literal["citizen","analyst","reviewer","privacy_officer","security_officer","auditor","bank_operator","system_admin"]
+    resource: Literal["case","evidence","appeal"]
+    requested_fields: list[str] = Field(min_length=1,max_length=30)
+    purpose: Literal["fraud_case_review","citizen_appeal","audit_review","privacy_review"]
+    recipient_ref: str = Field(min_length=8,max_length=80,pattern=r"^SYN-[A-Za-z0-9._:-]+$")
+    lawful_basis_status: Literal["missing","documented_unverified","approved"]
+    consent_status: Literal["missing","granted","not_required"]
+
+
 class AccessEvaluationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: str = Field(min_length=2,max_length=40)
@@ -1311,6 +1323,18 @@ def access_field_policy(role: str,resource: str) -> dict[str, Any]:
 
 
 # Cross-layer release assessment. Read-only: it never authorises deployment or bank actions.
+@app.post("/api/disclosure/evaluate")
+def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
+    payload=request.model_dump()
+    return evaluate_disclosure(
+        role=payload["role"],resource=payload["resource"],
+        requested_fields=payload["requested_fields"],purpose=payload["purpose"],
+        recipient_ref=payload["recipient_ref"],
+        lawful_basis_status=payload["lawful_basis_status"],
+        consent_status=payload["consent_status"],synthetic=payload["synthetic"],
+    )
+
+
 @app.get("/api/release/gate")
 def release_gate(target: Literal["pilot", "production"] = "pilot", tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return evaluate_release_gate(
