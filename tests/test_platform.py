@@ -1,8 +1,13 @@
 import pytest
 import sqlite3
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from cryptography.hazmat.primitives.asymmetric import rsa
+import jwt
 from fastapi.testclient import TestClient
 
 from finzanjir_app.main import app, startup
+from finzanjir_app.authentication import Principal, AuthenticationError, verify_access_token
 
 from finzanjir_app.store import PostgresConnection, storage_backend, connect
 import finzanjir_app.research_validation as research_validation
@@ -222,8 +227,10 @@ def test_production_mode_disables_all_writes_until_rbac_is_available(client, mon
     intent_id = demo_intent.json()["intent_id"]
 
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
-    monkeypatch.setenv("FINZANJIR_TENANT_KEYS", '{"test-key":"test-bank"}')
-    headers = {"X-API-Key": "test-key"}
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="ci-production-reviewer", tenant_id="test-bank", roles=("reviewer",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    headers = {"Authorization": "Bearer test-token"}
     response = client.post("/api/demo/run", headers=headers, json={
         "transaction_ref": "TEST-PROD-WRITE-001",
         "synthetic": True,
@@ -248,6 +255,62 @@ def test_production_mode_disables_all_writes_until_rbac_is_available(client, mon
         "reviewer": "prod-guard-reviewer"
     })
     assert create_blocked.status_code == cancel_blocked.status_code == review_blocked.status_code == 503
+
+
+
+def test_production_oidc_authentication_and_role_gate_read_routes(client, monkeypatch):
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="citizen-123", tenant_id="tenant-a", roles=("citizen",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    assert client.get("/api/cases").status_code == 401
+    denied = client.get("/api/cases", headers={"Authorization": "Bearer valid-token"})
+    assert denied.status_code == 403
+
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="analyst-456", tenant_id="tenant-b", roles=("analyst",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    allowed = client.get("/api/cases", headers={"Authorization": "Bearer valid-token"})
+    assert allowed.status_code == 200
+    assert allowed.json()["cases"] == []
+
+
+def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypatch):
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    class FakeJwksClient:
+        def __init__(self, url, cache_keys=True):
+            assert url == "https://identity.example.test/.well-known/jwks.json"
+        def get_signing_key_from_jwt(self, token):
+            return SimpleNamespace(key=public_key)
+
+    monkeypatch.setattr("finzanjir_app.authentication.PyJWKClient", FakeJwksClient)
+    monkeypatch.setenv("FINZANJIR_OIDC_ISSUER", "https://identity.example.test")
+    monkeypatch.setenv("FINZANJIR_OIDC_AUDIENCE", "finzanjir-api")
+    monkeypatch.setenv("FINZANJIR_OIDC_JWKS_URL", "https://identity.example.test/.well-known/jwks.json")
+    now = int(datetime.now(timezone.utc).timestamp())
+    token = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "user-verified-01", "iat": now, "exp": now + 300,
+        "tenant_id": "bank-north", "roles": ["analyst", "unrecognised-role"],
+    }, private_key, algorithm="RS256")
+    principal = verify_access_token(token)
+    assert principal.subject == "user-verified-01"
+    assert principal.tenant_id == "bank-north"
+    assert principal.roles == ("analyst",)
+
+    monkeypatch.setenv("FINZANJIR_OIDC_AUDIENCE", "different-api")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(token)
+
+
+def test_oidc_verifier_fails_closed_when_trusted_provider_is_not_configured(monkeypatch):
+    for key in ("FINZANJIR_OIDC_ISSUER", "FINZANJIR_OIDC_AUDIENCE", "FINZANJIR_OIDC_JWKS_URL"):
+        monkeypatch.delenv(key, raising=False)
+    from finzanjir_app.authentication import AuthenticationConfigurationError
+    with pytest.raises(AuthenticationConfigurationError):
+        verify_access_token("not-a-token")
 
 
 def test_case_evidence_requires_timezone_aware_iso_timestamp(client):
