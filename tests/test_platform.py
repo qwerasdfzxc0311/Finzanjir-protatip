@@ -31,6 +31,20 @@ def test_health_and_readiness_are_explicit_about_demo_scope(client):
     assert statuses["L08"] == "synthetic_case_graph_exact_reference_cross_match"
     assert statuses["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
 
+
+def test_api_security_headers_disable_caching_and_browser_sniffing(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store, max-age=0"
+    assert response.headers["pragma"] == "no-cache"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+
+
+
 def test_high_risk_synthetic_flow_opens_case_and_audit_verifies(client):
     response = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-TXN-001",
