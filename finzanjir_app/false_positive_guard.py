@@ -116,11 +116,23 @@ def evaluate_synthetic_signal_batch(payload: dict[str, Any]) -> dict[str, Any]:
     if false_positive_rate is not None and false_positive_rate > max_false_positive_rate:
         reasons.append("false_positive_rate_exceeded_configured_limit")
 
-    if safe_denominator < minimum_labelled_safe or labelled == 0:
-        status = "INSUFFICIENT_LABELLED_EVIDENCE"
+    evidence_sufficient = safe_denominator >= minimum_labelled_safe and labelled > 0
+    if not evidence_sufficient:
         reasons.append("minimum_labelled_safe_sample_not_met")
-    elif reasons:
+
+    threshold_breached = any(
+        reason in {
+            "candidate_signal_volume_exceeded_configured_limit",
+            "false_positive_rate_exceeded_configured_limit",
+        }
+        for reason in reasons
+    )
+    if threshold_breached:
+        # A threshold breach remains a quarantine recommendation even when
+        # the labelled sample is too small for a reliable FP-rate estimate.
         status = "QUARANTINE_RECOMMENDED"
+    elif not evidence_sufficient:
+        status = "INSUFFICIENT_LABELLED_EVIDENCE"
     else:
         status = "WITHIN_SYNTHETIC_LIMITS"
 
@@ -143,6 +155,7 @@ def evaluate_synthetic_signal_batch(payload: dict[str, Any]) -> dict[str, Any]:
         "layer": "L03/L05/L11/L13/L16",
         "evaluation_type": "synthetic_batch_false_positive_guard",
         "status": status,
+        "labelled_evidence_sufficient": evidence_sufficient,
         "automatic_pause_executed": False,
         "quarantine_recommended": status == "QUARANTINE_RECOMMENDED",
         "signal_release_authorised": False,
