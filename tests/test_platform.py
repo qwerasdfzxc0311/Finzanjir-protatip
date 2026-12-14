@@ -79,14 +79,24 @@ def test_demo_tenant_cannot_be_selected_by_request_header(client):
     assert client.get("/api/cases", headers={"X-Tenant-ID": "attacker-tenant"}).json()["data_mode"] == "synthetic"
 
 def test_rules_and_case_evidence_are_traceable(client):
-    created = client.post("/api/demo/run", headers=HEADERS, json={
+    demo_response = client.post("/api/demo/run", headers=HEADERS, json={
         "transaction_ref": "TEST-EVIDENCE-01", "synthetic": True,
         "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
-    }).json()["case"]
+    })
+    created = demo_response.json()["case"]
     assert created
     rules_response = client.get("/api/rules")
     assert rules_response.status_code == 200
-    assert rules_response.json()["calibration"] == "not_calibrated"
+    manifest = rules_response.json()
+    assert manifest["calibration"] == "not_calibrated"
+    assert manifest["approval_status"] == "NOT_APPROVED"
+    assert manifest["activation_status"] == "SYNTHETIC_PROTOTYPE_ONLY"
+    assert manifest["source_authentication"] == "not_verified"
+    assert manifest["signed_release"] is False and manifest["rollback_available"] is False
+    assert len(manifest["manifest_sha256"]) == 64
+    assert all(character in "0123456789abcdef" for character in manifest["manifest_sha256"])
+    assert client.get("/api/rules").json()["manifest_sha256"] == manifest["manifest_sha256"]
+    assert demo_response.json()["risk"]["rule_manifest_sha256"] == manifest["manifest_sha256"]
     evidence = client.post(f"/api/cases/{created['case_id']}/evidence", headers=HEADERS, json={
         "evidence_ref": "SYN-DEVICE-01", "source_type": "synthetic_device",
         "observed_at": "2026-12-12T10:00:00Z", "reliability": 70,
