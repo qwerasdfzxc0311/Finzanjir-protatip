@@ -340,3 +340,22 @@ Verified code/dashboard commit: `c2e33fec47f8afc5dea19fd0ea36b7a81d64cb33`.
 - PR artifact digest: `sha256:b06ae3480ab064b4208b065dd4f1407f11f3197b583924a8f82793ae2465a061`.
 
 PR #1 remains Draft/open/unmerged; no main-branch write, merge or Render deployment. Pilot/production release gates remain blocked.
+
+
+## 2026-12-14 — L13 second-person review attestation
+
+- Added `POST /api/verification/findings/{finding_id}/review` with explicit synthetic-only decision (ACCEPT/REJECT), note and reviewer actor identifier.
+- Review is permitted only after a successful retest is linked. The reviewer identifier must differ from every prior actor identifier in that finding's event chain. Rejected findings can return to `FIX_IN_PROGRESS`; accepted findings are marked `REVIEW_ACCEPTED_UNVERIFIED` rather than a verified/production closure.
+- The review event is append-only, audited and included in the finding hash chain. Hash verification now returns the recorded review state.
+- Dashboard provides accept/reject controls for a second-person actor identifier.
+- Important limitation: actor identifiers are operator-supplied strings. No authenticated identity, independent reviewer account, RBAC enforcement or cryptographic reviewer signature is established by this feature. It is a second-person attestation workflow, not proof of independent review.
+
+Verified L13 code checkpoint before this follow-up: `01ae25cea837cb41b4d89b02c4224479449ebe69`.
+- Actions #604 (push) and #605 (pull request) passed dashboard JavaScript syntax.
+- SQLite: 79 passed, 3 warnings.
+- PostgreSQL: 79 passed, 3 warnings.
+- Push artifact digest: `sha256:2bfb6a3b2fbcd9910844a3ba13d8222e2e2ad003c3e835476d5afb5573633a6a`.
+- PR artifact digest: `sha256:8c52ccf0b68acab101d1399616a6467b945e25985dee08eafaab43b27f2810c3`.
+- The prior checkpoint #602/#603 failed one assertion because the test expected the pre-review status after a review event. The assertion was corrected to expect the latest review state; #604/#605 then passed.
+
+The subsequent hash-verification status propagation, regression assertion and traceability wording are pending a new CI run. PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
