@@ -739,9 +739,13 @@ def cross_match(
         "recipient_reference", "session_reference"
     ],
     entity_ref: str = Query(min_length=7, max_length=100, pattern=r"^SYN-[A-Za-z0-9._:-]+$"),
-    tenant: str = Depends(tenant_id),
+    tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal),
 ) -> dict[str, Any]:
-    return cross_match_entity(tenant, entity_type, entity_ref)
+    result = cross_match_entity(tenant, entity_type, entity_ref)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "analyst", "reviewer")
+        result = filter_record_fields(role or "", "cross_match", result)
+    return result
 
 
 class GraphEdgeRequest(BaseModel):
@@ -799,10 +803,13 @@ def create_graph_edge(
 
 
 @app.get("/api/cases/{case_id}/graph", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def get_case_graph(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def get_case_graph(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_case_graph(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "analyst", "reviewer")
+        result = filter_record_fields(role or "", "case_graph", result)
     return result
 
 
@@ -860,9 +867,10 @@ class ResearchValidationRequest(BaseModel):
 
 
 @app.get("/api/research/validations", dependencies=[Depends(require_roles("reviewer", "auditor"))])
-def research_validation_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def research_validation_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    records = _filter_production_records(principal, "research_validation", list_validations(tenant), "reviewer", "auditor")
     return {
-        "records": list_validations(tenant),
+        "records": records,
         "risk_engine_enabled": False,
         "data_mode": "synthetic",
     }
