@@ -100,6 +100,24 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "system_admin":["event_id","finding_id","requirement_id","test_name","severity","status","defect_ref","change_ref","retest_evidence_id","recorded_at"],
  },
 
+ "verification_run_verification":{
+  "auditor":["evidence_id","record_hash_valid","source_authenticity","note"],
+  "system_admin":["evidence_id","record_hash_valid","source_authenticity","note"],
+ },
+ "verification_finding_verification":{
+  "auditor":["finding_id","event_count","hash_chain_valid","independent_review","source_authentication"],
+  "system_admin":["finding_id","event_count","hash_chain_valid","independent_review","source_authentication"],
+ },
+ "bank_readiness_verification":{
+  "bank_operator":["readiness_id","record_integrity","source_verification","source_documents_authenticated","external_connection_enabled","note"],
+  "system_admin":["readiness_id","record_integrity","source_verification","source_documents_authenticated","external_connection_enabled","note"],
+  "auditor":["readiness_id","record_integrity","source_verification","source_documents_authenticated","external_connection_enabled","note"],
+ },
+ "bank_data_contract_verification":{
+  "bank_operator":["contract_id","record_integrity","source_documents_authenticated","lawful_basis_approved","data_residency_approved","external_connection_enabled","source_verification","note"],
+  "system_admin":["contract_id","record_integrity","source_documents_authenticated","lawful_basis_approved","data_residency_approved","external_connection_enabled","source_verification","note"],
+  "auditor":["contract_id","record_integrity","source_documents_authenticated","lawful_basis_approved","data_residency_approved","external_connection_enabled","source_verification","note"],
+ },
  "case_graph":{
   "analyst":["case_id","nodes","edges","inference_performed","cross_case_matching","data_mode"],
   "reviewer":["case_id","nodes","edges","inference_performed","cross_case_matching","data_mode"],
