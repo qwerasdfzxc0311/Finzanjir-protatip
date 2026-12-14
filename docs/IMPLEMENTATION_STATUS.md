@@ -400,3 +400,15 @@ Verified code checkpoint: `1b84229d6f02ea6029be8a637afdef7b107bcd09`.
 - Artifacts are unsigned CI execution records, not signed release attestations or authenticated reviewer evidence.
 
 PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
+
+## 2026-12-14 — L07 requester cancellation added; CI verification pending
+
+- Added POST /api/automation/intents/{intent_id}/cancel for pending synthetic action intents. Only the declared requester identifier can cancel; an intent already reviewed or cancelled cannot be cancelled again.
+- Cancellation writes CANCELLED_BY_REQUESTER, records cancelled_by, updates the audit chain and remains non-executing. The endpoint is protected by the existing demo-only write guard; production-mode writes remain disabled.
+- Dashboard now displays a cancellation control for pending intents created by its own fixed demo requester identifier.
+- Added regression coverage for wrong-actor denial, requester cancellation, terminal-state review rejection and audit-chain verification. REQ-007 traceability and L07 governance notes were updated.
+- Important limitation: actor identifiers remain operator-supplied strings, not authenticated principals. This is a synthetic workflow control, not secure identity proof or a production cancellation guarantee.
+- The new test and dashboard JavaScript syntax checks are awaiting GitHub Actions results. No passing status is claimed for this checkpoint yet.
+- Timeout/expiry, retry orchestration, transactional outbox, fault-injection and authenticated RBAC remain open.
+
+PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
