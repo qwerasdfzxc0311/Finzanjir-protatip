@@ -548,3 +548,12 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:2b881c0b91738b92c6c55ee9cb6214beca79310fc56b33939a0b73a006711333`.
 - PR CI artifact digest: `sha256:7bc468108a2249533f741dfa6adfa0d7d80bf3e91be0ce493570555ea8fc114a`.
 - This is a performance/reliability improvement to the OIDC key-discovery path, not independent validation of a real bank identity provider. Production writes remain disabled.
+## L04/L06 production tenant isolation regression — CI verified
+
+- Added a production-mode API test that seeds synthetic case records for two distinct tenants and uses separate OIDC-principal fixtures for each tenant.
+- The test proves that each principal reads only its own tenant's case records, an `X-Tenant-ID` request header cannot override the verified tenant claim, and a case timeline from another tenant returns 404.
+- Traceability now maps this test to REQ-004 and REQ-006; a duplicate REQ-006 test mapping was removed.
+- Code/test checkpoint `926a2b130a680957463527244ab8e5302b62b1c0` (with unused-import cleanup in `2fd17a8fa9dc0acebf7a18da3f875c90ac01728d`): Actions #833 push and #834 PR passed; dashboard JavaScript syntax passed; SQLite 95 passed (3 warnings); PostgreSQL 95 passed (3 warnings).
+- Push CI artifact digest: `sha256:dc23b264677ef3c97bc3a4ecc6e67accfb213c5df48592d4c968486978f7d2de`.
+- PR CI artifact digest: `sha256:579cc52827117a95879ef8db16a55f22a3af27b0c2725cd5e0e072bb848f5e88`.
+- The test uses a controlled verifier fixture; it validates API tenant binding and spoofed-header resistance, not a live external identity provider. CI artifacts remain unsigned.
