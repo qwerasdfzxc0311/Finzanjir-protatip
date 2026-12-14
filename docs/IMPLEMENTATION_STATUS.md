@@ -575,3 +575,14 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:83de5acca071ba4069e6688d8e41539a4894dfe1bffa42cadf9e78fbe5c06b54`.
 - PR CI artifact digest: `sha256:f92814808334bae5fed75267de9799fa053c9f818fb072ec5d3fd77c8fafce81`.
 - This hardens selected read serializers only. Export/download/external sharing remain disabled; complete ABAC and all-endpoint production authorisation remain open.
+## L05 deterministic rule manifest and case provenance — CI verified
+
+- Added `get_rule_manifest()` with a deterministic SHA-256 over the rule version and complete indicator definitions (descriptions, weights and families).
+- The manifest explicitly reports `NOT_APPROVED`, `SYNTHETIC_PROTOTYPE_ONLY`, `NOT_CALIBRATED`, `source_authentication=not_verified`, `signed_release=false` and `rollback_available=false`.
+- Every new synthetic risk evaluation carries `rule_manifest_sha256`; persisted Case records expose `rule_version`, `rule_manifest_sha256` and derived reason codes to analyst/reviewer views under the L06 allowlist.
+- The `/api/rules` endpoint exposes the manifest digest and governance state. The dashboard now has a read-only L05 panel showing the hash, approval/activation/calibration state and indicator weights.
+- L05 readiness and REQ-005 traceability updated. No rule approval, live activation, calibration, signed release or rollback was enabled.
+- Code/test checkpoint `4078f77d9622c1e0b12602dfea8d19ce60cc51cb` and dashboard commit `3a7863595629c76c5c6fedfff362a88da2b63e8d`: Actions #881 push and #882 PR passed; dashboard JavaScript syntax passed; SQLite 95 passed (3 warnings); PostgreSQL 95 passed (3 warnings).
+- Push CI artifact digest: `sha256:108a21a02eafe6110902fe01008f433fc787d156a1fce92dc3fbd6fd15f2054e`.
+- PR CI artifact digest: `sha256:0bef10e5c56440e1f6cd5fc013109df8e9a75320971d7ee1839520d0ab7a2fcd`.
+- The hash provides deterministic configuration identification, not a digital signature, approval or proof of calibration.
