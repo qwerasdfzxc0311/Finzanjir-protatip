@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from .authentication import Principal, AuthenticationError, AuthenticationConfigurationError, verify_access_token
-from .risk import evaluate
+from .risk import evaluate, get_rule_manifest
 from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
@@ -258,7 +258,7 @@ def run_demo(request: DemoRunRequest, tenant: str = Depends(tenant_id)) -> dict[
         "evidence_reference_count": result.evidence_reference_count,
         "independent_families": result.independent_families,
         "case_recommended": result.case_recommended, "rule_version": result.rule_version,
-        "data_mode": result.data_mode,
+        "rule_manifest_sha256": result.rule_manifest_sha256, "data_mode": result.data_mode,
     }
     case = None
     if result.case_recommended:
@@ -914,12 +914,22 @@ def research_validation_create(
 
 @app.get("/api/rules")
 def rules() -> dict[str, Any]:
-    from .risk import INDICATORS, RULE_VERSION
-    return {"rule_version": RULE_VERSION, "calibration": "not_calibrated",
-            "decision_authority": "human_and_bank_only",
-            "indicators": [{"id": key, "description": val[0], "weight": val[1],
-                            "family": val[2], "status": "synthetic_prototype"}
-                           for key, val in INDICATORS.items()]}
+    manifest = get_rule_manifest()
+    return {
+        "rule_version": manifest["rule_version"],
+        "manifest_sha256": manifest["manifest_sha256"],
+        "approval_status": manifest["approval_status"],
+        "activation_status": manifest["activation_status"],
+        "calibration": "not_calibrated",
+        "source_authentication": manifest["source_authentication"],
+        "signed_release": manifest["signed_release"],
+        "rollback_available": manifest["rollback_available"],
+        "decision_authority": "human_and_bank_only",
+        "indicators": [
+            {"id": key, **value, "status": "synthetic_prototype"}
+            for key, value in manifest["indicator_definitions"].items()
+        ],
+    }
 
 @app.get("/api/cases/{case_id}/timeline", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def case_timeline(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
