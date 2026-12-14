@@ -235,11 +235,17 @@ def schema_status() -> dict[str, Any]:
     current = migrations[-1]["version"] if migrations else 0
     return {
         "backend": storage_backend(),
+        "scope": "core_store_tables_only",
+        "complete_database_migrations": False,
         "current_version": current,
         "latest_supported_version": latest_supported,
         "migration_count": len(migrations),
         "consistent": current == latest_supported and len(migrations) == latest_supported,
         "migrations": migrations,
+        "limitations": [
+            "Module-specific stores still initialise their own tables outside this central migration ledger.",
+            "This ledger does not prove backup, restore, replication or storage durability.",
+        ],
     }
 
 
