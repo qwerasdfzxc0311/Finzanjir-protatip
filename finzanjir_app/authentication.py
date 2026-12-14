@@ -45,6 +45,26 @@ def _https_url(value: str, setting: str) -> str:
     return value
 
 
+def oidc_configuration_status() -> dict[str, object]:
+    issuer = os.getenv("FINZANJIR_OIDC_ISSUER", "").strip()
+    audience = os.getenv("FINZANJIR_OIDC_AUDIENCE", "").strip()
+    jwks_url = os.getenv("FINZANJIR_OIDC_JWKS_URL", "").strip()
+    configured = (
+        issuer.startswith("https://")
+        and bool(audience)
+        and jwks_url.startswith("https://")
+    )
+    return {
+        "oidc_provider_configured": configured,
+        "configuration_state": "configured_connectivity_not_verified" if configured else "not_configured",
+        "issuer_configured": bool(issuer),
+        "audience_configured": bool(audience),
+        "jwks_url_configured": bool(jwks_url),
+        "production_writes_enabled": False,
+    }
+
+
+
 def verify_access_token(token: str) -> Principal:
     if not isinstance(token, str) or not token or len(token) > 8192:
         raise AuthenticationError("Bearer token is empty or exceeds the 8 KiB safety limit.")
