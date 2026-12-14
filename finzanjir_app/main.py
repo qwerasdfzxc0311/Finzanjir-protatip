@@ -1180,10 +1180,14 @@ def knowledge_entry_review(entry_id: str,request: KnowledgeReviewRequest,tenant:
     return result
 
 @app.get("/api/knowledge/answer/{topic_key}", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id),principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     if not re.fullmatch(r"[a-z0-9._-]{3,80}",topic_key):
         raise HTTPException(422,"topic_key format is invalid.")
-    return answer_from_knowledge(tenant,topic_key)
+    result = answer_from_knowledge(tenant,topic_key)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "analyst", "reviewer")
+        result = filter_record_fields(role or "", "knowledge_answer", result)
+    return result
 
 
 # L14 — bank integration readiness checklist; never opens a live connection.
