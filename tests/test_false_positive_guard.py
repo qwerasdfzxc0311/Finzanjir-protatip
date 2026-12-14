@@ -66,6 +66,21 @@ def test_low_sample_does_not_claim_safe_result():
     assert result["signal_release_authorised"] is False
 
 
+def test_threshold_breach_is_quarantined_even_when_label_sample_is_small():
+    payload = _payload()
+    payload["records"] = [{
+        "record_ref": f"SYN-LOW-{i:03d}",
+        "signal_id": "SIG-001",
+        "detection_state": "candidate",
+        "ground_truth": "safe",
+    } for i in range(5)]
+    result = evaluate_synthetic_signal_batch(payload)
+    assert result["status"] == "QUARANTINE_RECOMMENDED"
+    assert result["labelled_evidence_sufficient"] is False
+    assert result["quarantine_recommended"] is True
+    assert result["signal_release_authorised"] is False
+
+
 def test_duplicate_or_non_synthetic_references_are_rejected():
     payload = _payload()
     payload["records"][1]["record_ref"] = payload["records"][0]["record_ref"]
