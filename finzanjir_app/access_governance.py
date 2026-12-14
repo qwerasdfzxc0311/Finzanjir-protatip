@@ -79,3 +79,57 @@ def visible_fields(role:str,resource:str)->dict[str,Any]:
     return {"role":normal_role,"resource":normal_resource,"visible_fields":fields,
       "sensitive_fields_denied":sorted(SENSITIVE_FIELDS),
       "field_policy_defined":bool(fields),"enforcement":"not_connected_to_production_serializers"}
+
+
+# L06 disclosure preview policy. This is a dry-run evaluator, never an export executor.
+DISCLOSURE_PURPOSES = {
+    "case": {"fraud_case_review": {"analyst", "reviewer", "bank_operator"},
+             "citizen_appeal": {"citizen", "reviewer"},
+             "audit_review": {"auditor"}, "privacy_review": {"privacy_officer"}},
+    "evidence": {"fraud_case_review": {"analyst", "reviewer"},
+                 "audit_review": {"auditor"}, "privacy_review": {"privacy_officer"}},
+    "appeal": {"citizen_appeal": {"citizen", "reviewer"},
+               "audit_review": {"auditor"}, "privacy_review": {"privacy_officer"}},
+}
+DISCLOSURE_RECIPIENTS = {"SYN-PRIVACY-REVIEW", "SYN-BANK-PARTNER-01", "SYN-AUDIT-REVIEW"}
+
+
+def evaluate_disclosure(role: str, resource: str, requested_fields: list[str],
+                        purpose: str, recipient_ref: str,
+                        lawful_basis_status: str, consent_status: str,
+                        synthetic: bool) -> dict[str, Any]:
+    normal_role = role.strip().lower()
+    normal_resource = resource.strip().lower()
+    purpose_roles = DISCLOSURE_PURPOSES.get(normal_resource, {}).get(purpose, set())
+    field_policy = visible_fields(normal_role, normal_resource)
+    requested = list(dict.fromkeys(field.strip().lower() for field in requested_fields if field.strip()))
+    allowed_by_role = set(field_policy["visible_fields"])
+    sensitive = set(SENSITIVE_FIELDS)
+    denied_fields = sorted(field for field in requested if field in sensitive or field not in allowed_by_role)
+    preview_fields = sorted(field for field in requested if field in allowed_by_role and field not in sensitive)
+    checks = {
+        "synthetic_only": synthetic is True,
+        "purpose_resource_supported": bool(purpose_roles),
+        "role_purpose_match": normal_role in purpose_roles,
+        "recipient_allowlisted": recipient_ref in DISCLOSURE_RECIPIENTS,
+        "lawful_basis_operator_marked_approved": lawful_basis_status == "approved",
+        "consent_or_exception_operator_marked": consent_status in {"granted", "not_required"},
+        "requested_fields_allowed": not denied_fields and bool(requested),
+    }
+    passed = all(checks.values())
+    return {
+        "decision": "PREVIEW_ONLY" if passed else "DENY",
+        "role": normal_role, "resource": normal_resource, "purpose": purpose,
+        "recipient_ref": recipient_ref,
+        "requested_fields": requested, "preview_fields": preview_fields,
+        "denied_fields": denied_fields, "checks": checks,
+        "external_sharing_enabled": False, "export_execution": "disabled",
+        "preview_only": True, "identity_verified": False,
+        "lawful_basis_verified": False, "consent_verified": False,
+        "source_verification": "operator_supplied_unverified",
+        "limitations": [
+            "This is a synthetic policy preview, not a disclosure authorisation.",
+            "Identity, recipient ownership, lawful basis and consent are not authenticated.",
+            "The result is not connected to production serializers, downloads or external sharing.",
+        ],
+    }
