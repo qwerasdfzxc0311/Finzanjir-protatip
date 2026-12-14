@@ -35,6 +35,7 @@ from .governance_workflows import (upsert_retention_policy, list_retention_polic
 from .bank_readiness import (create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
 from .automation_governance import create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
+from .bank_sandbox import get_demo_bank_overview
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -219,6 +220,8 @@ def mobile_bootstrap() -> dict[str, Any]:
         "architecture": get_layer_architecture(),
         "capabilities": {
             "signal_catalogue_read": True,
+            "demo_bank_sandbox_read": True,
+            "live_bank_connection": False,
             "layer_catalogue_read": True,
             "requirement_catalogue_read": True,
             "case_read": "analyst_or_reviewer_role_required_in_production",
@@ -242,6 +245,12 @@ def mobile_bootstrap() -> dict[str, Any]:
             "signal_is_proof": False,
         },
     }
+
+
+@app.get("/api/v1/demo-bank/overview")
+def demo_bank_overview() -> dict[str, Any]:
+    """Read-only synthetic card and transaction view for the Android prototype."""
+    return get_demo_bank_overview()
 
 
 @app.get("/api/readiness")
