@@ -211,7 +211,7 @@ def init_db() -> None:
             db.execute(
                 """INSERT INTO schema_migrations
                    (version, migration_name, checksum, applied_at)
-                   VALUES(?,?,?,?)""",
+                   VALUES(?,?,?,?) ON CONFLICT(version) DO NOTHING""",
                 (version, name, checksum, datetime.now(timezone.utc).isoformat()),
             )
             latest_applied = version
