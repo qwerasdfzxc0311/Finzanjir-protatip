@@ -1816,7 +1816,7 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
     layers={x["id"]:x["status"] for x in client.get("/api/readiness").json()["layers"]}
     assert layers["L04"] == "synthetic_review_appeal_oidc_identity_and_selected_read_role_gates_production_writes_disabled"
-    assert layers["L06"] == "external_sharing_disabled_selected_case_evidence_appeal_timeline_field_allowlists_enforced_export_serializers_not_connected"
+    assert layers["L06"] == "external_sharing_disabled_selected_case_evidence_appeal_timeline_privacy_security_field_allowlists_enforced_export_serializers_not_connected"
     assert layers["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
 
 
