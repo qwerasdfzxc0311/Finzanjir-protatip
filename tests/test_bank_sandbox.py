@@ -47,5 +47,7 @@ def test_mobile_bootstrap_discloses_demo_bank_without_claiming_live_connection()
         assert response.status_code == 200
         capabilities = response.json()["capabilities"]
     assert capabilities["demo_bank_sandbox_read"] is True
+    assert capabilities["demo_bank_synthetic_assessment"] is True
+    assert capabilities["live_bank_assessment"] is False
     assert capabilities["live_bank_connection"] is False
     assert capabilities["bank_integration"] is False
