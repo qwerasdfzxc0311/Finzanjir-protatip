@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from finzanjir_app.main import app, startup
 from finzanjir_app.authentication import Principal, AuthenticationError, AuthenticationConfigurationError, verify_access_token
 
-from finzanjir_app.store import PostgresConnection, storage_backend, connect, create_case
+from finzanjir_app.store import PostgresConnection, storage_backend, connect
 import finzanjir_app.research_validation as research_validation
 
 HEADERS = {"X-Tenant-ID": "test-bank"}
