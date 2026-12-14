@@ -207,6 +207,42 @@ def health() -> dict[str, str]:
         ),
     }
 
+@app.get("/api/v1/mobile/bootstrap")
+def mobile_bootstrap() -> dict[str, Any]:
+    """Versioned, read-only capability snapshot for native mobile clients."""
+    return {
+        "api_version": "v1",
+        "product": "FINZANJIR",
+        "backend": health(),
+        "readiness": readiness(),
+        "architecture": get_layer_architecture(),
+        "capabilities": {
+            "signal_catalogue_read": True,
+            "layer_catalogue_read": True,
+            "requirement_catalogue_read": True,
+            "case_read": "analyst_or_reviewer_role_required_in_production",
+            "knowledge_answer": "analyst_or_reviewer_role_required_in_production_candidate_sources_only",
+            "citizen_portal": False,
+            "citizen_authentication": False,
+            "bank_integration": False,
+            "bank_data_exchange": False,
+            "production_writes": False,
+            "transaction_blocking": False,
+            "transaction_freezing": False,
+            "transaction_reversal": False,
+            "automated_recovery": False,
+        },
+        "client_contract": {
+            "transport": "https_only",
+            "unknown_response_fields": "ignore",
+            "missing_required_fields": "show_unknown",
+            "health_probe_sends_customer_data": False,
+            "score_is_fraud_probability": False,
+            "signal_is_proof": False,
+        },
+    }
+
+
 @app.get("/api/readiness")
 def readiness() -> dict[str, Any]:
     layers = [
