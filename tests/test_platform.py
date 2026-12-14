@@ -1530,6 +1530,44 @@ def test_l07_action_intent_rejects_bank_actions_and_non_synthetic_requests(clien
     assert non_synthetic.status_code==400
 
 
+
+def test_l07_pending_action_intent_can_only_be_cancelled_by_declared_requester(client):
+    payload={
+      "synthetic":True,"idempotency_key":"L07-CANCEL-REQUEST-0001",
+      "action_type":"citizen_notification_preview","target_ref":"SYN-CITIZEN-0001",
+      "purpose":"citizen_appeal","reason":"Cancel this synthetic notification preview.",
+      "actor":"demo-cancel-requester"
+    }
+    created=client.post("/api/automation/intents",headers=HEADERS,json=payload)
+    assert created.status_code==200
+    intent_id=created.json()["intent_id"]
+
+    wrong_actor=client.post(f"/api/automation/intents/{intent_id}/cancel",headers=HEADERS,json={
+      "synthetic":True,"note":"A different operator cannot cancel this request.",
+      "actor":"demo-other-operator"
+    })
+    assert wrong_actor.status_code==409
+
+    cancelled=client.post(f"/api/automation/intents/{intent_id}/cancel",headers=HEADERS,json={
+      "synthetic":True,"note":"Requester withdraws the pending synthetic intent.",
+      "actor":"demo-cancel-requester"
+    })
+    assert cancelled.status_code==200
+    body=cancelled.json()
+    assert body["status"]=="CANCELLED_BY_REQUESTER"
+    assert body["cancelled_by"]=="demo-cancel-requester"
+    assert body["execution"]=="disabled"
+    assert body["external_action_performed"] is False
+    assert body["cancellation_actor_authentication"]=="not_available_operator_supplied_identifier"
+
+    cannot_review=client.post(f"/api/automation/intents/{intent_id}/review",headers=HEADERS,json={
+      "synthetic":True,"decision":"APPROVE","note":"Cancelled intent cannot be approved.",
+      "reviewer":"demo-action-reviewer"
+    })
+    assert cannot_review.status_code==409
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
 def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     policy=client.get("/api/access/policy").json()
     assert policy["default_decision"] == "DENY"
