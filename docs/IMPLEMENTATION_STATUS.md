@@ -442,3 +442,10 @@ Implemented on the protected working branch:
 - Remaining L04/security gates: connect and independently validate a bank-approved IdP; validate token revocation/role-change propagation and clock/key-rotation operations; complete a reviewed endpoint/action matrix; authenticate reviewer write attribution and implement append-only correction propagation; add serializer-level field enforcement and egress tests.
 
 Status: OIDC verifier and selected production read-route role gates are implemented in code; live IdP configuration is not present. This is not production certification or a pilot approval.
+## L04 OIDC code checkpoint — CI verified
+
+- Code/test checkpoint `68ec5d56fbae5f8df8c040c92f02b4b31db66fb6` passed Actions #693 (push) and #694 (pull request).
+- Dashboard JavaScript syntax passed; SQLite: 87 passed, 3 warnings; PostgreSQL: 87 passed, 3 warnings.
+- Push CI evidence artifact digest: `sha256:74c5e3ef8bf85386c7ebeb3e9f0e42638b29e13a9496276e9382e784c2b2f61b`.
+- PR CI evidence artifact digest: `sha256:51a5d225b55f2d77a0112d754c2d88f2fc247ec4db82b6395c7aa6610d8876bd`.
+- Artifacts are unsigned CI execution records. They prove the recorded test run only; they are not signed release attestations, live identity-provider validation or independent security certification.
