@@ -482,6 +482,38 @@ def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypa
     with pytest.raises(AuthenticationError):
         verify_access_token(forged)
 
+    not_yet_valid = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "future-user", "iat": now, "nbf": now + 300, "exp": now + 600,
+        "tenant_id": "bank-north", "roles": ["analyst"],
+    }, private_key, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(not_yet_valid)
+
+    malformed_tenant = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "malformed-tenant-user", "iat": now, "exp": now + 300,
+        "tenant_id": "bank north", "roles": ["analyst"],
+    }, private_key, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(malformed_tenant)
+
+    malformed_roles = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "malformed-roles-user", "iat": now, "exp": now + 300,
+        "tenant_id": "bank-north", "roles": {"role": "analyst"},
+    }, private_key, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(malformed_roles)
+
+    missing_issued_at = jwt.encode({
+        "iss": "https://identity.example.test", "aud": "finzanjir-api",
+        "sub": "missing-iat-user", "exp": now + 300,
+        "tenant_id": "bank-north", "roles": ["analyst"],
+    }, private_key, algorithm="RS256")
+    with pytest.raises(AuthenticationError):
+        verify_access_token(missing_issued_at)
+
     # The same endpoint reuses one client so the configured JWKS cache persists.
     assert len(jwks_client_instances) == 1
 
