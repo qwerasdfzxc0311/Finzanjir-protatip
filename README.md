@@ -64,6 +64,7 @@ GitHub Actions runs the suite against both SQLite and PostgreSQL 16 and checks d
 - Cases/evidence: `GET /api/cases`, `GET /api/cases/{case_id}/timeline`, `POST /api/cases/{case_id}/evidence`
 - Data quality: `POST /api/data-quality/assess`
 - Signal catalogue and shadow detection: `GET /api/signals/registry`, `POST /api/signals/shadow-evaluate`, `POST /api/signals/detect-synthetic`
+- Synthetic false-positive and signal-volume safety evaluation: `POST /api/safety/false-positive-evaluate` (batch analysis only; it does not pause a live stream or execute a bank action)
 - Signal event store: `POST /api/signal-events`, `GET /api/signal-events`, `GET /api/signal-events/{event_ref}`
 - Case correlation: `POST /api/cases/{case_id}/signal-events/{event_ref}`, `GET /api/cases/{case_id}/signal-events`
 - Case graph and Cross-Match: `GET /api/cases/{case_id}/graph`, `POST /api/cases/{case_id}/graph/edges`, `GET /api/cross-match`
