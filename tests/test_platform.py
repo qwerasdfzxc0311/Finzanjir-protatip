@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from finzanjir_app.main import app, startup
 from finzanjir_app.authentication import Principal, AuthenticationError, AuthenticationConfigurationError, verify_access_token
 
-from finzanjir_app.store import PostgresConnection, storage_backend, connect
+from finzanjir_app.store import PostgresConnection, storage_backend, connect, create_case
 import finzanjir_app.research_validation as research_validation
 
 HEADERS = {"X-Tenant-ID": "test-bank"}
@@ -393,6 +393,42 @@ def test_l06_privacy_and_security_incident_serializers_apply_role_allowlists(cli
     detail = client.get(f"/api/security/incidents/{incident_id}", headers=headers).json()
     assert "summary" in detail and "reported_by" not in detail
     assert detail["events"] and "actor" not in detail["events"][0]
+
+
+
+
+def test_production_reads_are_bound_to_verified_tenant_claim_not_request_header(client, monkeypatch):
+    from finzanjir_app.store import create_case as seed_case
+
+    case_a = seed_case("bank-a", "SYN-TENANT-A-001", {
+        "score": 72, "band": "HIGH", "rule_version": "tenant-isolation-test",
+        "reason_codes": ["NEW_DEVICE"],
+    })
+    case_b = seed_case("bank-b", "SYN-TENANT-B-001", {
+        "score": 35, "band": "MEDIUM", "rule_version": "tenant-isolation-test",
+        "reason_codes": ["NEW_RECIPIENT"],
+    })
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    def principal_for_token(token):
+        tenant = {"tenant-a-token": "bank-a", "tenant-b-token": "bank-b"}.get(token)
+        if tenant is None:
+            raise AuthenticationError("Unknown synthetic test token.")
+        return Principal(subject=token, tenant_id=tenant, roles=("analyst",),
+                         issuer="https://identity.example.test", audience="finzanjir-api")
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", principal_for_token)
+
+    tenant_a_headers = {"Authorization": "Bearer tenant-a-token", "X-Tenant-ID": "bank-b"}
+    tenant_b_headers = {"Authorization": "Bearer tenant-b-token", "X-Tenant-ID": "bank-a"}
+    rows_a = client.get("/api/cases", headers=tenant_a_headers)
+    rows_b = client.get("/api/cases", headers=tenant_b_headers)
+    assert rows_a.status_code == rows_b.status_code == 200
+    assert {row["case_id"] for row in rows_a.json()["cases"]} == {case_a["case_id"]}
+    assert {row["case_id"] for row in rows_b.json()["cases"]} == {case_b["case_id"]}
+    assert all("tenant_id" not in row for row in rows_a.json()["cases"] + rows_b.json()["cases"])
+
+    hidden_case = client.get(f"/api/cases/{case_b['case_id']}/timeline", headers=tenant_a_headers)
+    assert hidden_case.status_code == 404
 
 
 
