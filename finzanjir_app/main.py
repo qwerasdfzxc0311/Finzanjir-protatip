@@ -153,7 +153,7 @@ def health() -> dict[str, str]:
     return {
         "status": "ok", "service": "FINZANJIR", "data_mode": "synthetic",
         "auth_mode": os.getenv("FINZANJIR_AUTH_MODE", "demo"),
-        "tenant_isolation": "server_pinned_demo_or_api_key",
+        "tenant_isolation": "server_pinned_demo_or_verified_oidc_tenant_claim",
         "storage_backend": storage_backend(),
         "storage_durability": (
             "postgresql_configured_backup_restore_unverified"
@@ -168,7 +168,7 @@ def readiness() -> dict[str, Any]:
         ("L01", "Evidence & Data Provenance", "synthetic_provenance_references_no_source_authentication"),
         ("L02", "Data Quality & Reliability", "synthetic_quality_checks_sensitive_fields_blocked"),
         ("L03", "Risk & Uncertainty", "synthetic_prototype_uncalibrated"),
-        ("L04", "Human Oversight & Correction", "synthetic_review_appeal_and_declarative_roles_no_verified_identity_or_rbac_enforcement"),
+        ("L04", "Human Oversight & Correction", "synthetic_review_appeal_oidc_identity_and_selected_read_role_gates_production_writes_disabled"),
         ("L05", "Rule & Model Governance", "read_only_source_registry_no_rule_activation"),
         ("L06", "Data Disclosure & Sharing Control", "external_sharing_disabled_field_disclosure_contract_not_enforced_in_serializers"),
         ("L07", "Automation Safety & Control", "boundary_enforced_no_bank_actions"),
