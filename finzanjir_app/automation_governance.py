@@ -34,6 +34,7 @@ def init_automation_store() -> None:
           requested_by TEXT NOT NULL,
           reviewed_by TEXT,
           review_note TEXT,
+          cancelled_by TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(tenant_id, idempotency_key)
@@ -41,14 +42,20 @@ def init_automation_store() -> None:
         CREATE INDEX IF NOT EXISTS idx_automation_intents_tenant_time
         ON automation_action_intents(tenant_id, created_at DESC);
         """)
+        columns = {row[1] for row in db.execute("PRAGMA table_info(automation_action_intents)").fetchall()}
+        if "cancelled_by" not in columns:
+            db.execute("ALTER TABLE automation_action_intents ADD COLUMN cancelled_by TEXT")
 
 
 def _intent_dict(row: Any) -> dict[str, Any]:
-    return {key: row[key] for key in (
+    keys = (
         "intent_id", "tenant_id", "idempotency_key", "action_type", "target_ref",
         "purpose", "reason", "status", "requested_by", "reviewed_by",
         "review_note", "created_at", "updated_at",
-    )}
+    )
+    result = {key: row[key] for key in keys}
+    result["cancelled_by"] = row["cancelled_by"] if "cancelled_by" in row.keys() else None
+    return result
 
 
 def create_action_intent(tenant_id: str, data: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -100,6 +107,41 @@ def list_action_intents(tenant_id: str, limit: int = 50) -> list[dict[str, Any]]
     return [{**_intent_dict(row), "execution": "disabled",
              "external_action_performed": False} for row in rows]
 
+
+
+def cancel_action_intent(tenant_id: str, intent_id: str, actor: str,
+                         note: str) -> dict[str, Any] | None:
+    """Cancel a pending synthetic intent by its declared requester; never execute it."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM automation_action_intents WHERE tenant_id=? AND intent_id=?",
+            (tenant_id, intent_id),
+        ).fetchone()
+        if row is None:
+            return None
+        intent = _intent_dict(row)
+        if intent["status"] != "PENDING_HUMAN_REVIEW":
+            raise ValueError("Only a pending action intent can be cancelled.")
+        if actor != intent["requested_by"]:
+            raise ValueError("Only the declared requester may cancel this pending intent.")
+        now = datetime.now(timezone.utc).isoformat()
+        db.execute(
+            """UPDATE automation_action_intents
+            SET status=?,cancelled_by=?,review_note=?,updated_at=?
+            WHERE tenant_id=? AND intent_id=? AND status=?""",
+            ("CANCELLED_BY_REQUESTER", actor, note, now, tenant_id, intent_id,
+             "PENDING_HUMAN_REVIEW"),
+        )
+        append_audit(db, tenant_id=tenant_id, event_type="L07ActionIntentCancelled",
+                     actor=actor, payload={"intent_id": intent_id,
+                     "status": "CANCELLED_BY_REQUESTER", "execution": "disabled"})
+        updated = db.execute(
+            "SELECT * FROM automation_action_intents WHERE tenant_id=? AND intent_id=?",
+            (tenant_id, intent_id),
+        ).fetchone()
+    return {**_intent_dict(updated), "execution": "disabled",
+            "external_action_performed": False,
+            "cancellation_actor_authentication": "not_available_operator_supplied_identifier"}
 
 def review_action_intent(tenant_id: str, intent_id: str, decision: str,
                          note: str, reviewer: str) -> dict[str, Any] | None:
