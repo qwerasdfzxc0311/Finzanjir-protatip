@@ -202,11 +202,19 @@ def create_case(tenant_id: str, transaction_ref: str, result: dict[str, Any]) ->
         return _case_dict(row)
 
 def _case_dict(row: sqlite3.Row) -> dict[str, Any]:
+    summary = json.loads(row["summary_json"])
+    indicators = summary.get("indicators", []) if isinstance(summary, dict) else []
     return {
         "case_id": row["case_id"], "tenant_id": row["tenant_id"],
         "transaction_ref": row["transaction_ref"], "status": row["status"],
         "risk_score": row["risk_score"], "risk_band": row["risk_band"],
-        "summary": json.loads(row["summary_json"]),
+        "rule_version": summary.get("rule_version") if isinstance(summary, dict) else None,
+        "rule_manifest_sha256": summary.get("rule_manifest_sha256") if isinstance(summary, dict) else None,
+        "reason_codes": [
+            item.get("indicator_id") for item in indicators
+            if isinstance(item, dict) and isinstance(item.get("indicator_id"), str)
+        ],
+        "summary": summary,
         "created_at": row["created_at"], "updated_at": row["updated_at"],
     }
 
