@@ -522,3 +522,12 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence digest: `sha256:516ce109a2fd6a600e60b5680884ce94d90c36dec9ed03b89463e5396749e720`.
 - PR CI evidence digest: `sha256:76a4366553ddbfcc3a88c0c0a7f85c5cafd9f191daa881dd8c94eed9a3f3a578`.
 - Remaining: independent review of the full role/resource matrix, complete ABAC and write authorization, token revocation/role-change propagation and bank IdP configuration.
+## L04 OIDC token and JWKS transport hardening — 2026-12-14
+
+- Added an 8 KiB maximum Bearer token length before JWT/JWKS processing.
+- Bound JWKS HTTP request timeout to 5 seconds and cached the JWKS set for 300 seconds to reduce request stalls while retaining bounded key-refresh behavior.
+- Added regression tests for oversized token rejection, HTTPS-only issuer/JWKS configuration, expired-token rejection and invalid-signature rejection.
+- Code/test checkpoint `39387aac0f2073e3e88bf792f6dad1b9df852475`: Actions #801 push and #802 PR passed; SQLite 94 passed (3 warnings); PostgreSQL 94 passed (3 warnings).
+- Push CI evidence digest: `sha256:743ac6becb94c93c2c7ad0a54e2adff82d4c14dce7e66bc553ff1c8b78035ac5`.
+- PR CI evidence digest: `sha256:848fe90691cd804951bfda59874de41b7d6cecb57b5da6d124f63971d2e0364e`.
+- No live IdP is configured; the verifier has only been tested with synthetic locally generated signing keys and a mocked JWKS client. Token revocation and role-change propagation remain unverified.
