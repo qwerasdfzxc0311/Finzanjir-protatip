@@ -1617,7 +1617,7 @@ def test_l13_finding_chain_links_requirement_test_run_defect_change_and_retest(c
     assert detail.json()["events"][-1]["retest_evidence_id"]==retest_id
     assert client.get(f"/api/verification/findings/{finding_id}/verify",headers=HEADERS).json()["hash_chain_valid"] is True
     listed=client.get("/api/verification/findings",headers=HEADERS).json()["findings"]
-    assert any(x["finding_id"]==finding_id and x["status"]=="RETEST_PASSED_PENDING_INDEPENDENT_REVIEW" for x in listed)
+    assert any(x["finding_id"]==finding_id and x["status"]=="REVIEW_ACCEPTED_UNVERIFIED" for x in listed)
     assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
 
 
