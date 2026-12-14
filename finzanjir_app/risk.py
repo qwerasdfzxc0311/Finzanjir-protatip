@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from typing import Any
 
 RULE_VERSION = "fz-risk-rules-0.1.0"
@@ -16,6 +18,28 @@ INDICATORS = {
 }
 
 
+def get_rule_manifest() -> dict[str, Any]:
+    indicator_definitions = {
+        key: {"description": value[0], "weight": value[1], "family": value[2]}
+        for key, value in INDICATORS.items()
+    }
+    canonical = json.dumps(
+        {"rule_version": RULE_VERSION, "indicators": indicator_definitions},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    )
+    return {
+        "rule_version": RULE_VERSION,
+        "manifest_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "indicator_definitions": indicator_definitions,
+        "approval_status": "NOT_APPROVED",
+        "activation_status": "SYNTHETIC_PROTOTYPE_ONLY",
+        "calibration_status": "NOT_CALIBRATED",
+        "source_authentication": "not_verified",
+        "signed_release": False,
+        "rollback_available": False,
+    }
+
+
 @dataclass(frozen=True)
 class RiskResult:
     score: int
@@ -27,6 +51,7 @@ class RiskResult:
     independent_families: int
     case_recommended: bool
     rule_version: str
+    rule_manifest_sha256: str
     data_mode: str = "synthetic"
 
 
@@ -132,4 +157,5 @@ def evaluate(
         independent_families=len(families),
         case_recommended=recommended,
         rule_version=RULE_VERSION,
+        rule_manifest_sha256=get_rule_manifest()["manifest_sha256"],
     )
