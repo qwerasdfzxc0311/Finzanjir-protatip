@@ -595,10 +595,13 @@ def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id), 
     return result
 
 @app.get("/api/verification/runs/{evidence_id}/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_run_verify(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def verification_run_verify(evidence_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = verify_verification_run(tenant, evidence_id)
     if result is None:
         raise HTTPException(404, "Verification evidence not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _serialization_role(principal, "verification_run_verification", "auditor", "system_admin")
+        result = filter_record_fields(role or "", "verification_run_verification", result)
     return result
 
 @app.post("/api/verification/runs", dependencies=[Depends(write_guard)])
@@ -654,9 +657,12 @@ def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id),p
 
 
 @app.get("/api/verification/findings/{finding_id}/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_finding_verify(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def verification_finding_verify(finding_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=verify_verification_finding(tenant,finding_id)
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _serialization_role(principal, "verification_finding_verification", "auditor", "system_admin")
+        result = filter_record_fields(role or "", "verification_finding_verification", result)
     return result
 
 
@@ -1272,9 +1278,12 @@ def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id),pr
 
 
 @app.get("/api/integration/data-contracts/{contract_id}/verify", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_data_contract_verify(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def bank_data_contract_verify(contract_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=verify_bank_data_contract(tenant,contract_id)
     if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _serialization_role(principal, "bank_data_contract_verification", "bank_operator", "system_admin", "auditor")
+        result = filter_record_fields(role or "", "bank_data_contract_verification", result)
     return result
 
 
@@ -1310,9 +1319,12 @@ def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tena
     return result
 
 @app.get("/api/integration/readiness/{readiness_id}/verify", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_integration_readiness_verify(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def bank_integration_readiness_verify(readiness_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=verify_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _serialization_role(principal, "bank_readiness_verification", "bank_operator", "system_admin", "auditor")
+        result = filter_record_fields(role or "", "bank_readiness_verification", result)
     return result
 
 @app.post("/api/integration/readiness",dependencies=[Depends(write_guard)])
