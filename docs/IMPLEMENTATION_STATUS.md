@@ -513,3 +513,12 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI evidence digest: `sha256:6425edf735bb232f0af70a9e99e2ab1b8057b87b023b12e30c5a1f62a9c45049`.
 - PR CI evidence digest: `sha256:ba67aac7344fc652f8da0ffc24109bdc5dfa6e545d5d45c850023945536f2e27`.
 - Execution remains disabled. This serializer does not authenticate actor identity, enable action execution or replace a full L07 action authorization model.
+## L04/L06 least-privilege multi-role serialization — 2026-12-14
+
+- Replaced first-matching-role serialization with a resource-aware least-privilege selector. If an authenticated principal has multiple roles accepted by an endpoint, the serializer selects the role with the smallest declared field allowlist; ties use a stable conservative role order.
+- This prevents a principal carrying both an operational role and auditor role from automatically receiving the broader operational response. Regression coverage checks combined `bank_operator` + `auditor` access to bank data contracts and readiness records.
+- All selected production serializers now use the resource-specific role selector; this does not change endpoint authentication requirements or enable writes.
+- Code/test checkpoint `79f006d9ac8abb13299f48581de86d241315f770`: Actions #790 push and #791 PR passed; SQLite 93 passed (3 warnings); PostgreSQL 93 passed (3 warnings).
+- Push CI evidence digest: `sha256:516ce109a2fd6a600e60b5680884ce94d90c36dec9ed03b89463e5396749e720`.
+- PR CI evidence digest: `sha256:76a4366553ddbfcc3a88c0c0a7f85c5cafd9f191daa881dd8c94eed9a3f3a578`.
+- Remaining: independent review of the full role/resource matrix, complete ABAC and write authorization, token revocation/role-change propagation and bank IdP configuration.
