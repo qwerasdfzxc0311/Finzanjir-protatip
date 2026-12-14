@@ -31,6 +31,7 @@ from .access_governance import get_access_policy, evaluate_access, visible_field
 from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
 from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
+from .automation_governance import init_automation_store, create_action_intent, list_action_intents, review_action_intent
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -49,6 +50,7 @@ def startup() -> None:
     init_knowledge_store()
     init_verification_store()
     init_bank_readiness_store()
+    init_automation_store()
 
 def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
@@ -1323,6 +1325,25 @@ def access_field_policy(role: str,resource: str) -> dict[str, Any]:
 
 
 # Cross-layer release assessment. Read-only: it never authorises deployment or bank actions.
+class AutomationIntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    idempotency_key: str = Field(min_length=16,max_length=64,pattern=r"^[A-Za-z0-9._:-]+$")
+    action_type: Literal["case_escalation_request","citizen_notification_preview","security_incident_escalation_request"]
+    target_ref: str = Field(min_length=8,max_length=80,pattern=r"^(SYN|CASE)-[A-Za-z0-9._:-]+$")
+    purpose: Literal["fraud_case_review","citizen_appeal","security_escalation"]
+    reason: str = Field(min_length=8,max_length=500)
+    actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class AutomationIntentReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    decision: Literal["APPROVE","REJECT"]
+    note: str = Field(min_length=8,max_length=500)
+    reviewer: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+
 @app.post("/api/disclosure/evaluate")
 def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
     payload=request.model_dump()
@@ -1333,6 +1354,29 @@ def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
         lawful_basis_status=payload["lawful_basis_status"],
         consent_status=payload["consent_status"],synthetic=payload["synthetic"],
     )
+
+
+@app.get("/api/automation/intents")
+def automation_intent_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    return {"intents":list_action_intents(tenant,limit),"execution":"disabled"}
+
+
+@app.post("/api/automation/intents",dependencies=[Depends(write_guard)])
+def automation_intent_create(request: AutomationIntentRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic automation intents can be recorded.")
+    try:
+        return create_action_intent(tenant,request.model_dump(exclude={"actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+
+@app.post("/api/automation/intents/{intent_id}/review",dependencies=[Depends(write_guard)])
+def automation_intent_review(intent_id: str,request: AutomationIntentReviewRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only synthetic automation reviews can be recorded.")
+    try:
+        result=review_action_intent(tenant,intent_id,request.decision,request.note,request.reviewer)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Automation intent not found in this tenant.")
+    return result
 
 
 @app.get("/api/release/gate")
