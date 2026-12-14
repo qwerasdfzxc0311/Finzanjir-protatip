@@ -165,8 +165,24 @@ def _migration_checksum(sql: str) -> str:
     return hashlib.sha256(sql.encode("utf-8")).hexdigest()
 
 
+def _apply_migration_sql(db: Any, sql: str) -> None:
+    if isinstance(db, PostgresConnection):
+        db.executescript(sql)
+        return
+    for statement in sql.split(";"):
+        if statement.strip():
+            db.execute(statement)
+
+
 def init_db() -> None:
     with connect() as db:
+        if isinstance(db, PostgresConnection):
+            # Serialise schema upgrades across API workers; released at transaction end.
+            db.execute("SELECT pg_advisory_xact_lock(?)", (2026121401,))
+        else:
+            # Hold a write reservation so two local workers cannot race the baseline migration.
+            db.execute("BEGIN IMMEDIATE")
+
         db.execute(
             """CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY,
@@ -207,7 +223,7 @@ def init_db() -> None:
                     f"Cannot apply schema migration {version}; expected {latest_applied + 1}."
                 )
 
-            db.executescript(sql)
+            _apply_migration_sql(db, sql)
             db.execute(
                 """INSERT INTO schema_migrations
                    (version, migration_name, checksum, applied_at)
