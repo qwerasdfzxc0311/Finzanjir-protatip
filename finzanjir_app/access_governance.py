@@ -134,6 +134,11 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "reviewer":["source_ref","title","locator","authentication","version"],
  },
 
+ "automation_intent":{
+  "reviewer":["intent_id","action_type","target_ref","purpose","status","created_at","updated_at","execution","external_action_performed"],
+  "security_officer":["intent_id","action_type","target_ref","purpose","status","created_at","updated_at","execution","external_action_performed"],
+ },
+
 }
 
 def get_access_policy()->dict[str,Any]:
