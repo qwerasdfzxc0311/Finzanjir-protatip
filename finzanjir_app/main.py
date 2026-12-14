@@ -5,6 +5,7 @@ import re
 import json
 import hmac
 from pathlib import Path
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Literal
 
@@ -35,10 +36,17 @@ from .bank_readiness import (create_bank_readiness, list_bank_readiness, get_ban
 from .release_gate import evaluate_release_gate
 from .automation_governance import create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    startup()
+    yield
+
+
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
     version="0.1.0",
     description="Synthetic-data-only financial fraud intelligence and case governance prototype.",
+    lifespan=lifespan,
 )
 
 @app.middleware("http")
@@ -57,7 +65,6 @@ async def apply_security_response_headers(request, call_next):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
-@app.on_event("startup")
 def startup() -> None:
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
         if not (os.getenv("DATABASE_URL") or os.getenv("FINZANJIR_DATABASE_URL")):
