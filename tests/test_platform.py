@@ -321,7 +321,8 @@ def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(
 
     case_rows = client.get("/api/cases", headers=headers).json()["cases"]
     case_row = next(item for item in case_rows if item["case_id"] == case_id)
-    assert {"case_id", "status", "risk_band", "risk_score", "reason_codes", "created_at"} <= set(case_row)
+    assert {"case_id", "status", "risk_band", "risk_score", "reason_codes", "rule_version", "rule_manifest_sha256", "created_at"} <= set(case_row)
+    assert case_row["rule_manifest_sha256"] == created.json()["risk"]["rule_manifest_sha256"]
     assert not {"tenant_id", "transaction_ref", "summary", "updated_at"} & set(case_row)
     assert "reason_codes" in case_row and case_row["reason_codes"]
 
