@@ -1049,7 +1049,7 @@ def test_sixteen_layer_architecture_is_complete_and_explicit_about_gates(client)
     known = {x["id"] for x in body["layers"]}
     for layer in body["layers"]:
         assert layer["name"]
-        assert layer["status"] in {"partial", "boundary_enforced", "OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured", "blocked"}
+        assert layer["status"] in {"partial", "boundary_enforced", "not_implemented", "blocked"}
         assert layer["controls"]
         assert layer["requirement_ids"]
         assert layer["next_gate"]
