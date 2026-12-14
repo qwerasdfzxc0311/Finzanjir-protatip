@@ -112,7 +112,7 @@ def get_access_policy()->dict[str,Any]:
       "field_sets":FIELD_SETS,
       "identity_verification":"OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured",
       "rbac_enforcement":"selected_production_read_routes_enforce_verified_role_claims; writes_disabled",
-      "serializer_enforcement":"production_case_evidence_appeal_timeline_privacy_security_allowlists_connected; export_serializers_not_connected",
+      "serializer_enforcement":"selected_case_evidence_appeal_timeline_privacy_security_outcome_signal_knowledge_bank_readiness_contract_and_verification_read_allowlists_connected; export_serializers_not_connected",
       "production_writes_enabled":False,
       "export_execution":"disabled_pending_privacy_review",
       "tenant_isolation":"demo_pinned_in_demo; production_reads_bind_to_verified_oidc_tenant_claim; write_paths_disabled",
@@ -139,7 +139,7 @@ def visible_fields(role:str,resource:str)->dict[str,Any]:
     fields=FIELD_SETS.get(normal_resource,{}).get(normal_role,[])
     return {"role":normal_role,"resource":normal_resource,"visible_fields":fields,
       "sensitive_fields_denied":sorted(SENSITIVE_FIELDS),
-      "field_policy_defined":bool(fields),"enforcement":"not_connected_to_production_serializers"}
+      "field_policy_defined":bool(fields),"enforcement":"policy_catalogue_with_selected_production_read_serializers_connected"}
 
 
 # L06 disclosure preview policy. This is a dry-run evaluator, never an export executor.
