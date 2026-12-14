@@ -1462,8 +1462,9 @@ def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
 
 
 @app.get("/api/automation/intents", dependencies=[Depends(require_roles("reviewer", "security_officer"))])
-def automation_intent_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
-    return {"intents":list_action_intents(tenant,limit),"execution":"disabled"}
+def automation_intent_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
+    intents = _filter_production_records(principal, "automation_intent", list_action_intents(tenant,limit), "reviewer", "security_officer")
+    return {"intents":intents,"execution":"disabled"}
 
 
 @app.post("/api/automation/intents",dependencies=[Depends(write_guard)])
