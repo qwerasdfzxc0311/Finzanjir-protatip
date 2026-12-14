@@ -466,12 +466,12 @@ def ingest_synthetic_signal_event(
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.get("/api/signal-events")
+@app.get("/api/signal-events", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def get_signal_event_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"events": list_signal_events(tenant), "data_mode": "synthetic"}
 
 
-@app.get("/api/signal-events/{event_ref}")
+@app.get("/api/signal-events/{event_ref}", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def get_signal_event_detail(event_ref: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = get_signal_event(tenant, event_ref)
     if result is None:
@@ -697,7 +697,7 @@ def signal_detail(signal_id: str) -> dict[str, Any]:
     return result
 
 
-@app.get("/api/cross-match")
+@app.get("/api/cross-match", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def cross_match(
     entity_type: Literal[
         "person_reference", "card_reference", "account_reference", "phone_reference",
@@ -825,7 +825,7 @@ class ResearchValidationRequest(BaseModel):
         return _validate_synthetic_metadata_text(value)
 
 
-@app.get("/api/research/validations")
+@app.get("/api/research/validations", dependencies=[Depends(require_roles("reviewer", "auditor"))])
 def research_validation_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {
         "records": list_validations(tenant),
@@ -967,7 +967,7 @@ class PrivacyDispositionReview(BaseModel):
     def privacy_review_note_is_minimised(cls,value: str) -> str:
         return _validate_synthetic_metadata_text(value)
 
-@app.get("/api/privacy/retention-policies")
+@app.get("/api/privacy/retention-policies", dependencies=[Depends(require_roles("privacy_officer", "auditor"))])
 def privacy_retention_policy_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"policies":list_retention_policies(tenant),"enforcement_enabled":False,"data_mode":"synthetic"}
 
@@ -977,7 +977,7 @@ def privacy_retention_policy_create(request: RetentionPolicyRequest,tenant: str 
     try: return upsert_retention_policy(tenant,request.model_dump(exclude={"synthetic","actor"}),request.actor)
     except ValueError as exc: raise HTTPException(409,str(exc)) from exc
 
-@app.get("/api/privacy/disposition-requests")
+@app.get("/api/privacy/disposition-requests", dependencies=[Depends(require_roles("privacy_officer", "auditor"))])
 def privacy_disposition_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"requests":list_disposition_requests(tenant),"physical_deletion_enabled":False,"archive_execution_enabled":False}
 
@@ -1030,7 +1030,7 @@ class SecurityIncidentUpdate(BaseModel):
     def incident_update_note_is_minimised(cls,value: str) -> str:
         return _validate_synthetic_metadata_text(value)
 
-@app.get("/api/security/incidents")
+@app.get("/api/security/incidents", dependencies=[Depends(require_roles("security_officer", "auditor"))])
 def security_incident_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"incidents":list_security_incidents(tenant),"automatic_containment":False,
             "credential_revocation":False,"bank_action":False,"data_mode":"synthetic"}
@@ -1040,7 +1040,7 @@ def security_incident_create(request: SecurityIncidentRequest,tenant: str = Depe
     if request.synthetic is not True: raise HTTPException(400,"Only synthetic incident records are accepted.")
     return create_security_incident(tenant,request.model_dump(exclude={"synthetic"}),actor="demo-incident-reporter")
 
-@app.get("/api/security/incidents/{incident_id}")
+@app.get("/api/security/incidents/{incident_id}", dependencies=[Depends(require_roles("security_officer", "auditor"))])
 def security_incident_detail(incident_id: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result=get_security_incident(tenant,incident_id)
     if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
@@ -1172,19 +1172,19 @@ class BankDataContractRequest(BaseModel):
         return value
 
 
-@app.get("/api/integration/data-contracts")
+@app.get("/api/integration/data-contracts", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_data_contract_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     return {"contracts":list_bank_data_contracts(tenant,limit),"external_connection_enabled":False,"source_verification":"operator_supplied_unverified"}
 
 
-@app.get("/api/integration/data-contracts/{contract_id}")
+@app.get("/api/integration/data-contracts/{contract_id}", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=get_bank_data_contract(tenant,contract_id)
     if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
     return result
 
 
-@app.get("/api/integration/data-contracts/{contract_id}/verify")
+@app.get("/api/integration/data-contracts/{contract_id}/verify", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_data_contract_verify(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=verify_bank_data_contract(tenant,contract_id)
     if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
@@ -1208,17 +1208,17 @@ def bank_data_contract_create(request: BankDataContractRequest,tenant: str=Depen
 def bank_integration_readiness_profile() -> dict[str,Any]:
     return readiness_profile()
 
-@app.get("/api/integration/readiness")
+@app.get("/api/integration/readiness", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_integration_readiness_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     return {"records":list_bank_readiness(tenant,limit),"external_connection_enabled":False,"data_mode":"synthetic"}
 
-@app.get("/api/integration/readiness/{readiness_id}")
+@app.get("/api/integration/readiness/{readiness_id}", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=get_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
     return result
 
-@app.get("/api/integration/readiness/{readiness_id}/verify")
+@app.get("/api/integration/readiness/{readiness_id}/verify", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
 def bank_integration_readiness_verify(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=verify_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
@@ -1413,7 +1413,7 @@ def automation_intent_cancel(intent_id: str,request: AutomationIntentCancelReque
     return result
 
 
-@app.get("/api/release/gate")
+@app.get("/api/release/gate", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def release_gate(target: Literal["pilot", "production"] = "pilot", tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return evaluate_release_gate(
         target,
