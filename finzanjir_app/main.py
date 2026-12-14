@@ -18,22 +18,22 @@ from .risk import evaluate, get_rule_manifest
 from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import storage_backend, schema_status, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
-from .research_validation import init_validation_store, create_validation, list_validations
+from .research_validation import create_validation, list_validations
 from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
-from .verification_evidence import (init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding, record_verification_finding_review)
+from .verification_evidence import (create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding, record_verification_finding_review)
 from .signal_detector import detect_synthetic_signals
 from .false_positive_guard import evaluate_synthetic_signal_batch
-from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
+from .knowledge_governance import create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark, run_storage_roundtrip_benchmark
 from .impact import metric_definitions, evaluate_synthetic_impact
 from .access_governance import get_access_policy, evaluate_access, visible_fields, evaluate_disclosure, filter_record_fields
-from .governance_workflows import (init_governance_store, upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
-from .bank_readiness import (init_bank_readiness_store, create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
+from .governance_workflows import (upsert_retention_policy, list_retention_policies, create_disposition_request, list_disposition_requests, review_disposition_request, create_security_incident, list_security_incidents, get_security_incident, update_security_incident, ALLOWED_DATA_CATEGORIES, ALLOWED_DISPOSITION_ACTIONS, ALLOWED_INCIDENT_TYPES, ALLOWED_INCIDENT_SEVERITIES, ALLOWED_INCIDENT_STATUSES)
+from .bank_readiness import (create_bank_readiness, list_bank_readiness, get_bank_readiness, readiness_profile, verify_bank_readiness, create_bank_data_contract, list_bank_data_contracts, get_bank_data_contract, verify_bank_data_contract, ALLOWED_CONTRACT_FIELDS, bank_data_contract_profile)
 from .release_gate import evaluate_release_gate
-from .automation_governance import init_automation_store, create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
+from .automation_governance import create_action_intent, list_action_intents, review_action_intent, cancel_action_intent
 
 app = FastAPI(
     title="FINZANJIR Bank Pilot Platform",
@@ -63,12 +63,6 @@ def startup() -> None:
         if not (os.getenv("DATABASE_URL") or os.getenv("FINZANJIR_DATABASE_URL")):
             raise RuntimeError("Production mode requires a configured PostgreSQL DATABASE_URL; SQLite is not an acceptable production store.")
     init_db()
-    init_validation_store()
-    init_governance_store()
-    init_knowledge_store()
-    init_verification_store()
-    init_bank_readiness_store()
-    init_automation_store()
 
 def current_principal(authorization: str | None = Header(default=None, alias="Authorization")) -> Principal:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
