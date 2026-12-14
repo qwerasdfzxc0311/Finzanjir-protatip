@@ -2,13 +2,13 @@
 
 ## Implemented foundation
 
-The application now maintains a schema_migrations ledger in both SQLite and PostgreSQL. Each migration row records:
+The core store now maintains a schema_migrations ledger in both SQLite and PostgreSQL. Module-specific stores still create their own tables outside this central ledger; the full database schema is therefore not yet covered by one migration chain. Each migration row records:
 - monotonically increasing version;
 - immutable migration name;
 - SHA-256 checksum of the exact SQL definition;
 - UTC application timestamp.
 
-The current legacy schema is adopted as migration 1 (baseline_schema). Existing databases without a ledger are upgraded by running the idempotent baseline DDL (CREATE TABLE/INDEX IF NOT EXISTS) and recording its checksum. Repeated startup does not reapply an already-recorded migration.
+The current legacy core-store schema is adopted as migration 1 (baseline_schema). Existing databases without a ledger are upgraded by running the idempotent baseline DDL (CREATE TABLE/INDEX IF NOT EXISTS) and recording its checksum. Repeated startup does not reapply an already-recorded migration.
 
 Startup fails closed if:
 - the database is newer than the code supports;
@@ -27,7 +27,7 @@ Startup fails closed if:
 
 ## Important limits
 
-- A migration ledger is not a backup, restore, replication or point-in-time recovery mechanism.
+- The current ledger covers core store tables only; validation, governance, knowledge, verification, bank-readiness and automation stores still need to be consolidated into the migration chain.\n- A migration ledger is not a backup, restore, replication or point-in-time recovery mechanism.
 - A successful schema migration does not prove the data is durable or that Render storage is persistent.
 - SQLite remains suitable for local/demo use only when the host filesystem is durable; Render Free ephemeral filesystem is not production storage.
 - PostgreSQL must be provisioned and configured separately. Creating a paid managed database or changing Render service configuration requires explicit cost/operations approval.
