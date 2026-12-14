@@ -74,9 +74,9 @@ def evaluate_synthetic_signal_batch(payload: dict[str, Any]) -> dict[str, Any]:
         seen_refs.add(ref)
         if not isinstance(signal_id, str) or not signal_id.startswith("SIG-") or len(signal_id) > 40:
             raise ValueError(f"records[{index}].signal_id must be a SIG- identifier")
-        if state not in ALLOWED_DETECTION_STATES:
+        if not isinstance(state, str) or state not in ALLOWED_DETECTION_STATES:
             raise ValueError(f"records[{index}].detection_state is unsupported")
-        if label not in ALLOWED_LABELS:
+        if not isinstance(label, str) or label not in ALLOWED_LABELS:
             raise ValueError(f"records[{index}].ground_truth is unsupported")
 
         counts["total"] += 1
