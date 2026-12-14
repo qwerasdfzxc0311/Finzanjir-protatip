@@ -2246,7 +2246,7 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
     assert knowledge.status_code == 200
 
     finding = client.post("/api/verification/findings", headers=HEADERS, json={
-        "synthetic": True, "source_evidence_id": run_id, "requirement_id": "REQ-013",
+        "synthetic": True, "source_evidence_id": run_id, "requirement_id": "REQ-006",
         "test_name": "test_l06_extended_production_read_serializers_minimise_cross_layer_records",
         "severity": "LOW", "defect_ref": "DEF-L06-VERIFY-01",
         "note": "Synthetic verification finding for role-aware integrity response coverage.",
