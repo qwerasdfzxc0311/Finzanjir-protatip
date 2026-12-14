@@ -234,7 +234,7 @@ def test_production_mode_disables_all_writes_until_rbac_is_available(client, mon
     response = client.post("/api/demo/run", headers=headers, json={
         "transaction_ref": "TEST-PROD-WRITE-001",
         "synthetic": True,
-        "features": {"new_device": True, "new_recipient": True},
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
     })
     assert response.status_code == 503
     assert "RBAC" in response.json()["detail"]
