@@ -2165,7 +2165,6 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
 
     event_payload = {"synthetic": True, "event": {
         "transaction_ref": "SYN-EVENT-L06-EXT-01", "occurred_at": "2026-12-14T08:00:00Z",
-        "counterparty_ref": "SYN-COUNTERPARTY-01",
     }, "history": {}}
     assert client.post("/api/signal-events", json=event_payload).status_code == 200
 
