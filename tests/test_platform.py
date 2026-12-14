@@ -1469,6 +1469,67 @@ def test_l06_disclosure_preview_denies_sensitive_fields_wrong_purpose_recipient_
     assert non_synthetic["external_sharing_enabled"] is False
 
 
+def test_l07_action_intent_requires_idempotency_and_human_review_without_execution(client):
+    payload={
+      "synthetic":True,"idempotency_key":"L07-IDEMPOTENCY-0001",
+      "action_type":"case_escalation_request","target_ref":"SYN-CASE-0001",
+      "purpose":"fraud_case_review","reason":"Request human review of a synthetic case.",
+      "actor":"demo-action-requester"
+    }
+    created=client.post("/api/automation/intents",headers=HEADERS,json=payload)
+    assert created.status_code==200
+    body=created.json()
+    intent_id=body["intent_id"]
+    assert body["status"]=="PENDING_HUMAN_REVIEW"
+    assert body["execution"]=="disabled"
+    assert body["external_action_performed"] is False
+
+    replay=client.post("/api/automation/intents",headers=HEADERS,json=payload)
+    assert replay.status_code==200
+    assert replay.json()["intent_id"]==intent_id
+    assert replay.json()["idempotent_replay"] is True
+
+    conflict={**payload,"reason":"A different reason must not reuse this idempotency key."}
+    assert client.post("/api/automation/intents",headers=HEADERS,json=conflict).status_code==422
+
+    self_review=client.post(f"/api/automation/intents/{intent_id}/review",headers=HEADERS,json={
+      "synthetic":True,"decision":"APPROVE","note":"Requester cannot approve own intent.",
+      "reviewer":"demo-action-requester"
+    })
+    assert self_review.status_code==409
+
+    reviewed=client.post(f"/api/automation/intents/{intent_id}/review",headers=HEADERS,json={
+      "synthetic":True,"decision":"APPROVE","note":"Second-person review recorded for synthetic intent.",
+      "reviewer":"demo-action-reviewer"
+    })
+    assert reviewed.status_code==200
+    assert reviewed.json()["status"]=="APPROVED_UNVERIFIED"
+    assert reviewed.json()["execution"]=="disabled"
+    assert reviewed.json()["external_action_performed"] is False
+    assert reviewed.json()["reviewer_identity_authentication"]=="not_available_operator_supplied_identifier"
+    listed=client.get("/api/automation/intents",headers=HEADERS).json()["intents"]
+    assert any(x["intent_id"]==intent_id and x["status"]=="APPROVED_UNVERIFIED" for x in listed)
+    assert client.get("/api/audit/verify",headers=HEADERS).json()["valid"] is True
+
+
+def test_l07_action_intent_rejects_bank_actions_and_non_synthetic_requests(client):
+    forbidden=client.post("/api/automation/intents",headers=HEADERS,json={
+      "synthetic":True,"idempotency_key":"L07-IDEMPOTENCY-0002",
+      "action_type":"transaction.block","target_ref":"SYN-CASE-0002",
+      "purpose":"fraud_case_review","reason":"Attempted bank block action.",
+      "actor":"demo-action-requester"
+    })
+    assert forbidden.status_code==422
+
+    non_synthetic=client.post("/api/automation/intents",headers=HEADERS,json={
+      "synthetic":False,"idempotency_key":"L07-IDEMPOTENCY-0003",
+      "action_type":"case_escalation_request","target_ref":"SYN-CASE-0003",
+      "purpose":"fraud_case_review","reason":"Non synthetic intent is forbidden.",
+      "actor":"demo-action-requester"
+    })
+    assert non_synthetic.status_code==400
+
+
 def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     policy=client.get("/api/access/policy").json()
     assert policy["default_decision"] == "DENY"
