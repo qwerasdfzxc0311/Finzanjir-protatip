@@ -211,15 +211,43 @@ def test_research_validation_rejects_non_synthetic_and_unknown_hypothesis(client
 
 
 def test_production_mode_disables_all_writes_until_rbac_is_available(client, monkeypatch):
+    # Create a demo-only intent before switching to production mode.
+    demo_intent = client.post("/api/automation/intents", headers=HEADERS, json={
+        "synthetic": True, "idempotency_key": "L07-PROD-GUARD-0001",
+        "action_type": "case_escalation_request", "target_ref": "SYN-CASE-PROD-01",
+        "purpose": "fraud_case_review", "reason": "Synthetic production guard fixture.",
+        "actor": "demo-prod-guard-requester"
+    })
+    assert demo_intent.status_code == 200
+    intent_id = demo_intent.json()["intent_id"]
+
     monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
     monkeypatch.setenv("FINZANJIR_TENANT_KEYS", '{"test-key":"test-bank"}')
-    response = client.post("/api/demo/run", headers={"X-API-Key": "test-key"}, json={
+    headers = {"X-API-Key": "test-key"}
+    response = client.post("/api/demo/run", headers=headers, json={
         "transaction_ref": "TEST-PROD-WRITE-001",
         "synthetic": True,
         "features": {"new_device": True, "new_recipient": True},
     })
     assert response.status_code == 503
     assert "RBAC" in response.json()["detail"]
+
+    # All L07 mutations, including the newly added cancellation route, stay locked.
+    create_blocked = client.post("/api/automation/intents", headers=headers, json={
+        "synthetic": True, "idempotency_key": "L07-PROD-GUARD-0002",
+        "action_type": "case_escalation_request", "target_ref": "SYN-CASE-PROD-02",
+        "purpose": "fraud_case_review", "reason": "Production write must remain disabled.",
+        "actor": "prod-guard-requester"
+    })
+    cancel_blocked = client.post(f"/api/automation/intents/{intent_id}/cancel", headers=headers, json={
+        "synthetic": True, "note": "Production cancellation must remain disabled.",
+        "actor": "demo-prod-guard-requester"
+    })
+    review_blocked = client.post(f"/api/automation/intents/{intent_id}/review", headers=headers, json={
+        "synthetic": True, "decision": "REJECT", "note": "Production review must remain disabled.",
+        "reviewer": "prod-guard-reviewer"
+    })
+    assert create_blocked.status_code == cancel_blocked.status_code == review_blocked.status_code == 503
 
 
 def test_case_evidence_requires_timezone_aware_iso_timestamp(client):
