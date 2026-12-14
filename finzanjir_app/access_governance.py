@@ -151,7 +151,7 @@ def get_access_policy()->dict[str,Any]:
       "field_sets":FIELD_SETS,
       "identity_verification":"OIDC_JWKS_signature_issuer_audience_expiry_and_tenant_claim_validation_when_configured",
       "rbac_enforcement":"selected_production_read_routes_enforce_verified_role_claims; writes_disabled",
-      "serializer_enforcement":"selected_case_evidence_appeal_timeline_privacy_security_outcome_signal_knowledge_bank_bank_readiness_contract_verification_graph_cross_match_research_and_source_aware_knowledge_answer_allowlists_connected; export_serializers_not_connected",
+      "serializer_enforcement":"selected_case_evidence_appeal_timeline_privacy_security_outcome_signal_knowledge_bank_bank_readiness_contract_verification_graph_cross_match_research_knowledge_answer_and_automation_intent_allowlists_connected; export_serializers_not_connected",
       "production_writes_enabled":False,
       "export_execution":"disabled_pending_privacy_review",
       "tenant_isolation":"demo_pinned_in_demo; production_reads_bind_to_verified_oidc_tenant_claim; write_paths_disabled",
