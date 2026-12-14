@@ -482,3 +482,15 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - PR CI evidence digest: `sha256:876afc90c21c1e0be05524a92ce439f684e1befc247118b79a9140a044a10aaa`.
 - CI artifacts are unsigned execution records, not signed release attestations, live bank IdP validation or independent security certification.
 - Remaining L06 gates: authenticated recipient ownership, lawful basis/consent verification, complete serializer inventory, nested-schema review, export/outbound controls, and independent privacy/security review.
+## L06 graph, cross-match and research validation serializers — 2026-12-14
+
+- Added production field allowlists for Case Fraud Graph nodes/edges, exact-reference Cross-Match results and research-validation records.
+- Graph node identifiers are retained only as synthetic references; graph edge output omits free-text limitations, internal edge IDs and evidence references. Nested source/target entities are independently filtered.
+- Cross-Match output omits edge IDs, free-text limitations and unneeded evidence references. Its exact-reference match basis, non-finding status and no-risk-score/no-cross-tenant flags remain visible.
+- Research validation views expose only role-approved metadata and omit free-text source descriptions, collection methods, sample definitions, alternative explanations, lawful-basis narratives, false-positive/false-negative analysis and privacy/security review text.
+- Added `test_l06_graph_cross_match_and_research_validation_serializers_are_minimised` for production-mode graph, Cross-Match and research validation response filtering.
+- Code/test checkpoint `f0e2ef36296a18574d1992b9c7477a2607c9dc96`: Actions #758 push and #759 PR passed. Dashboard JavaScript syntax passed; SQLite: 91 passed (3 warnings); PostgreSQL: 91 passed (3 warnings).
+- Push CI evidence digest: `sha256:8e39d85d70999b9a64ee37a377a79d9a5785a39f937203eb79703cec9798b0af`.
+- PR CI evidence digest: `sha256:1d437feea68468a09e43a12fa990ddf90f79f5ea10ecbcff2d9c4d32f1a41f67`.
+- These CI artifacts are unsigned test-execution records; they do not authenticate external sources, a live bank IdP or bank permissions.
+- Remaining L06 work: review every remaining read route and nested response schema, verify the knowledge-answer output policy, and complete export/egress authorization only after independently verified recipient, lawful basis and consent controls.
