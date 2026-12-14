@@ -1903,7 +1903,7 @@ def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     assert unknown["decision"] == "DENY"
 
 
-def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(client):
+def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(client, monkeypatch):
     citizen=client.get("/api/access/fields/citizen/case").json()
     assert "masked_card_last4" in citizen["visible_fields"]
     assert "pan" not in citizen["visible_fields"]
@@ -1913,6 +1913,14 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
     unknown=client.get("/api/access/fields/unknown/case").json()
     assert unknown["visible_fields"] == []
     assert unknown["field_policy_defined"] is False
+    from finzanjir_app.access_governance import FIELD_SETS, filter_record_fields
+    monkeypatch.setitem(FIELD_SETS["case"], "analyst",
+                        [*FIELD_SETS["case"]["analyst"], "cvv", "pan", "password"])
+    filtered = filter_record_fields("analyst", "case", {
+        "case_id": "CASE-SYN-001", "risk_score": 75,
+        "cvv": "123", "pan": "4111111111111111", "password": "not-allowed",
+    })
+    assert filtered == {"case_id": "CASE-SYN-001", "risk_score": 75}
 
 
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
