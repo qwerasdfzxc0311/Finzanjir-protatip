@@ -1413,6 +1413,62 @@ def test_readiness_reflects_l15_and_l16_measurement_harnesses(client):
     assert layers["L16"] == "synthetic_confusion_matrix_and_cohort_metrics_no_real_world_impact_measurement"
 
 
+def test_l06_disclosure_preview_is_purpose_bound_field_minimised_and_never_exports(client):
+    allowed=client.post("/api/disclosure/evaluate",json={
+      "synthetic":True,"role":"analyst","resource":"case",
+      "requested_fields":["case_id","risk_band","reason_codes"],
+      "purpose":"fraud_case_review","recipient_ref":"SYN-BANK-PARTNER-01",
+      "lawful_basis_status":"approved","consent_status":"not_required"
+    })
+    assert allowed.status_code==200
+    body=allowed.json()
+    assert body["decision"]=="PREVIEW_ONLY"
+    assert body["preview_fields"]==["case_id","reason_codes","risk_band"]
+    assert body["external_sharing_enabled"] is False
+    assert body["export_execution"]=="disabled"
+    assert body["lawful_basis_verified"] is False
+    assert body["identity_verified"] is False
+    assert body["source_verification"]=="operator_supplied_unverified"
+
+
+def test_l06_disclosure_preview_denies_sensitive_fields_wrong_purpose_recipient_and_real_mode(client):
+    sensitive=client.post("/api/disclosure/evaluate",json={
+      "synthetic":True,"role":"analyst","resource":"case",
+      "requested_fields":["case_id","pan"],"purpose":"fraud_case_review",
+      "recipient_ref":"SYN-BANK-PARTNER-01","lawful_basis_status":"approved",
+      "consent_status":"not_required"
+    }).json()
+    assert sensitive["decision"]=="DENY"
+    assert "pan" in sensitive["denied_fields"]
+
+    wrong_purpose=client.post("/api/disclosure/evaluate",json={
+      "synthetic":True,"role":"analyst","resource":"case",
+      "requested_fields":["case_id"],"purpose":"audit_review",
+      "recipient_ref":"SYN-BANK-PARTNER-01","lawful_basis_status":"approved",
+      "consent_status":"not_required"
+    }).json()
+    assert wrong_purpose["decision"]=="DENY"
+    assert wrong_purpose["checks"]["role_purpose_match"] is False
+
+    wrong_recipient=client.post("/api/disclosure/evaluate",json={
+      "synthetic":True,"role":"analyst","resource":"case",
+      "requested_fields":["case_id"],"purpose":"fraud_case_review",
+      "recipient_ref":"SYN-UNLISTED-RECIPIENT","lawful_basis_status":"approved",
+      "consent_status":"not_required"
+    }).json()
+    assert wrong_recipient["decision"]=="DENY"
+    assert wrong_recipient["checks"]["recipient_allowlisted"] is False
+
+    non_synthetic=client.post("/api/disclosure/evaluate",json={
+      "synthetic":False,"role":"analyst","resource":"case",
+      "requested_fields":["case_id"],"purpose":"fraud_case_review",
+      "recipient_ref":"SYN-BANK-PARTNER-01","lawful_basis_status":"approved",
+      "consent_status":"not_required"
+    }).json()
+    assert non_synthetic["decision"]=="DENY"
+    assert non_synthetic["external_sharing_enabled"] is False
+
+
 def test_access_policy_defaults_to_deny_and_never_grants_bank_actions(client):
     policy=client.get("/api/access/policy").json()
     assert policy["default_decision"] == "DENY"
