@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 
 import finzanjir_app.store as store
 
@@ -80,3 +81,23 @@ def test_migration_versions_must_be_contiguous(monkeypatch, tmp_path):
     )
     with pytest.raises(RuntimeError, match="contiguous"):
         store.init_db()
+
+
+def test_failed_migration_rolls_back_schema_and_ledger(monkeypatch, tmp_path):
+    _use_isolated_sqlite(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        store,
+        "SCHEMA_MIGRATIONS",
+        ((1, "broken_baseline", "CREATE TABLE migration_probe (id INTEGER PRIMARY KEY); INVALID SQL;"),),
+    )
+
+    with pytest.raises(sqlite3.OperationalError):
+        store.init_db()
+
+    with store.connect() as db:
+        tables = {
+            row["name"]
+            for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+    assert "schema_migrations" not in tables
+    assert "migration_probe" not in tables
