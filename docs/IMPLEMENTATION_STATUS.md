@@ -586,3 +586,13 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:108a21a02eafe6110902fe01008f433fc787d156a1fce92dc3fbd6fd15f2054e`.
 - PR CI artifact digest: `sha256:0bef10e5c56440e1f6cd5fc013109df8e9a75320971d7ee1839520d0ab7a2fcd`.
 - The hash provides deterministic configuration identification, not a digital signature, approval or proof of calibration.
+## API response security baseline — CI verified
+
+- Added application-wide browser security response headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, strict-origin referrer policy, restrictive camera/microphone/geolocation Permissions-Policy, same-origin Cross-Origin-Resource-Policy and disabled legacy cross-domain policies.
+- All `/api/` responses now send `Cache-Control: no-store, max-age=0` and `Pragma: no-cache` so authenticated/synthetic operational responses are not retained by browser or intermediary caches.
+- Production authentication mode adds HSTS with a one-year max-age and includeSubDomains. No CSP was added because the existing dashboard uses inline scripts and needs a separate nonce/hash migration before a safe CSP can be enforced.
+- Added regression test for the API security headers and no-store behavior.
+- Code/test checkpoint `4e3184a0aacd1aa3cc0fdc7fc98bb2aa47577bbc`: Actions #? push run `49246716098` and PR run `49246724563` passed; dashboard JavaScript syntax passed; SQLite 96 passed (3 warnings); PostgreSQL 96 passed (3 warnings).
+- Push CI artifact digest: `sha256:7d65c849cc906160764c7d44b1efe3eee60ba8492552ddeb56cbf956183da2cf`.
+- PR CI artifact digest: `sha256:a13aab64a389d33407ec2117e7685e851229054dfa3818248e63fd3660f597ce`.
+- These controls harden response transport/browser handling but do not replace CSP, WAF/rate limits, independent penetration testing, secret rotation, or production operational monitoring.
