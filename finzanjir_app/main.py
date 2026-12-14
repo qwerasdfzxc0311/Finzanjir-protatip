@@ -40,6 +40,22 @@ app = FastAPI(
     description="Synthetic-data-only financial fraud intelligence and case governance prototype.",
 )
 
+@app.middleware("http")
+async def apply_security_response_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 @app.on_event("startup")
 def startup() -> None:
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
