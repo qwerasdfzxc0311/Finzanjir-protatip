@@ -5,7 +5,23 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 ## Read-only endpoints
 - `GET /api/health` — service status, data mode and authentication mode.
 - `GET /api/readiness` — current implementation status of all 16 architecture layers and production gates.
-- `GET /api/rules` — active transparent rule IDs, weights and calibration status.
+- `GET /api/requirements` — read-only 24-item requirements/test register from the 16-layer source document, with separate source status and prototype coverage.
+- `GET /api/requirements/{req_id}` — retrieve one REQ-001…REQ-024 requirement.
+- `GET /api/signals/registry` — read-only source catalogue: 15 base signals, 10 small-signal examples, 6 future advanced signals and illustrative rule scenarios.
+- `GET /api/signals/{signal_id}` — read one catalogue item. Catalogue entries are not activated Risk Engine rules.
+- `POST /api/signals/shadow-evaluate` — match synthetic SIG-ID combinations against the three source example scenarios only; returns no active score and never creates a Case.
+- `POST /api/signals/detect-synthetic` — run deterministic candidate detectors for the 15 source SIG signals over an explicitly synthetic event/history payload. It returns detected/not-detected/not-evaluated states only; no score, Case or bank action.
+- `POST /api/signal-events` — persist a synthetic event and detector result with tenant-scoped idempotency; identical replay returns the original result, changed payload under the same event reference returns HTTP 409.
+- `GET /api/signal-events` and `GET /api/signal-events/{event_ref}` — list/retrieve stored synthetic signal events.
+- `POST /api/cases/{case_id}/signal-events/{event_ref}` — explicitly link an existing synthetic signal event to an existing Case with a reviewer reason; it never creates a Case or changes score.
+- `GET /api/cases/{case_id}/signal-events` — list signal events explicitly linked to the Case.
+- `GET /api/rules` — active transparent prototype feature IDs, weights and calibration status; these generic features are not the formal SIG registry.
+
+- `GET /api/research/validations` — list synthetic validation records for the current tenant.
+- `POST /api/research/validations` — record a synthetic-only validation assessment for the two chapter-10 research hypotheses. Requires source description, collection method, sample/period, alternative explanations, lawful-use assessment, minimised fields, repeatability/data-quality results, FP/FN analysis, privacy/security review, reviewer role, decision and version.
+
+Research validation decisions never activate Risk Engine rules. Even `ACCEPTED_PENDING_RULE_RELEASE` means only that the validation record is accepted for consideration; separate rule-governance approval, an approved validation dataset, release and monitoring remain necessary. Writes are disabled outside demo authentication until RBAC and source governance exist. No real bank/customer records may be submitted.
+
 - `GET /api/demo/scenarios` — built-in synthetic test scenarios.
 - `GET /api/cases` — cases visible in the current tenant.
 - `GET /api/cases/{case_id}/timeline` — case-scoped audit events.
@@ -15,10 +31,10 @@ Base URL: the Render service URL. Interactive OpenAPI documentation is available
 ## Synthetic write/test endpoints
 - `POST /api/demo/run` — run a synthetic risk scenario; may open a Case.
 - `POST /api/cases/{case_id}/review` — record a human review outcome; no bank action is executed.
-- `POST /api/cases/{case_id}/evidence` — attach a synthetic evidence reference with source type, observation time, declared reliability, description and limitations.
+- `POST /api/cases/{case_id}/evidence` — attach a synthetic evidence reference with source type, timezone-aware ISO observation time, declared reliability, description and limitations.
 - `POST /api/data-quality/assess` — detect duplicate references, missing required fields, stale observations and conflicting values in synthetic records.
 
-All write payloads reject unknown fields. The demo tenant is fixed server-side to `demo-bank`; the caller cannot switch tenants using `X-Tenant-ID`. Production mode is opt-in and requires `FINZANJIR_AUTH_MODE=production` plus server-side `FINZANJIR_TENANT_KEYS` mapping API keys to tenant IDs.
+All write payloads reject unknown fields. The demo tenant is fixed server-side to `demo-bank`; the caller cannot switch tenants using `X-Tenant-ID`. Production read mode is opt-in and requires `FINZANJIR_AUTH_MODE=production` plus server-side `FINZANJIR_TENANT_KEYS` mapping API keys to tenant IDs. All write endpoints return HTTP 503 outside demo mode until RBAC, source verification and bank data governance are implemented.
 
 ## Data quality request example
 ```json

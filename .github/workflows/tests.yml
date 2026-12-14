@@ -2,13 +2,89 @@ name: FINZANJIR checks
 on:
   push:
   pull_request:
+concurrency:
+  group: finzanjir-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: finzanjir_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d finzanjir_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Prepare CI evidence directory
+        run: mkdir -p artifacts
+      - name: Record reproducibility manifest
+        env:
+          CI_RUN_ID: ${{ github.run_id }}
+          CI_RUN_NUMBER: ${{ github.run_number }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
+          CI_SHA: ${{ github.sha }}
+          CI_WORKFLOW: ${{ github.workflow }}
+          CI_RUNNER: ${{ runner.os }}
+        run: |
+          python - <<'PY'
+          import json, os, platform, subprocess, sys
+          from pathlib import Path
+          manifest = {
+              "provider": "github_actions",
+              "run_id": os.environ["CI_RUN_ID"],
+              "run_number": os.environ["CI_RUN_NUMBER"],
+              "event": os.environ["CI_EVENT"],
+              "ref": os.environ["CI_REF"],
+              "commit_sha": os.environ["CI_SHA"],
+              "workflow": os.environ["CI_WORKFLOW"],
+              "runner_os": os.environ["CI_RUNNER"],
+              "python_version": platform.python_version(),
+              "platform": platform.platform(),
+              "git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "postgres_service_image": "postgres:16",
+              "evidence_scope": "CI execution metadata; not a signed attestation or independent review",
+          }
+          Path("artifacts/ci-run-manifest.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+          )
+          PY
       - run: python -m pip install -e ".[test]"
-      - run: pytest -q
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("static/index.html").read_text()
+          match = re.search(r"<script>(.*?)</script>", html, flags=re.S)
+          if not match:
+              raise SystemExit("dashboard script block not found")
+          Path("/tmp/finzanjir-dashboard.js").write_text(match.group(1))
+          PY
+          node --check /tmp/finzanjir-dashboard.js
+      - name: Test SQLite backend
+        run: pytest -q --junitxml=artifacts/sqlite-junit.xml
+      - name: Test PostgreSQL backend
+        run: pytest -q --junitxml=artifacts/postgresql-junit.xml
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finzanjir_test
+      - name: Upload reproducible CI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finzanjir-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
