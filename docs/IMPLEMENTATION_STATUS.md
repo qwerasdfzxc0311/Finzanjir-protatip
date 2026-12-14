@@ -380,3 +380,23 @@ Verified code checkpoint: `49eafbb1f9428afe87a16b5b7ad2b9a41491ef88`.
 - Artifacts are unsigned CI execution records, not signed release attestations or independent reviewer evidence.
 
 PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
+
+
+## 2026-12-14 — L07 synthetic action-intent governance verified
+
+- Added `finzanjir_app/automation_governance.py` with tenant-scoped `automation_action_intents` persistence, idempotency key uniqueness, audit events and human-review status transitions.
+- Allowed synthetic intent types are limited to `case_escalation_request`, `citizen_notification_preview` and `security_incident_escalation_request`. Transaction block/freeze/reverse, bank action execution, credential revocation and account lock are not accepted.
+- Conflicting payload reuse of an idempotency key is rejected; identical retries return the original intent. Requester cannot review their own intent. A second actor can APPROVE/REJECT, but actor identity is operator-supplied and unauthenticated.
+- Even `APPROVED_UNVERIFIED` does not execute anything. No external/bank action endpoint exists; execution is always disabled. No timeout/retry/outbox/safe-stop orchestration or fault-injection suite exists yet.
+- APIs: `GET /api/automation/intents`, `POST /api/automation/intents`, `POST /api/automation/intents/{intent_id}/review`. Dashboard provides intent creation and review controls.
+- REQ-007 traceability and L07 architecture next gate updated.
+
+Verified code checkpoint: `1b84229d6f02ea6029be8a637afdef7b107bcd09`.
+- Actions #644 (push) and #645 (pull request) both passed dashboard JavaScript syntax.
+- SQLite: 83 passed, 3 warnings.
+- PostgreSQL: 83 passed, 3 warnings.
+- Push artifact digest: `sha256:df3f664b7a434f1f88e52b70ac1eb87d9ce832e8f3dbdae597d687d6fbc6bcbd`.
+- PR artifact digest: `sha256:1c8a89b7e707f154a4d3f6d8bab534c92abc1ffc06013654856740d8067a7101`.
+- Artifacts are unsigned CI execution records, not signed release attestations or authenticated reviewer evidence.
+
+PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
