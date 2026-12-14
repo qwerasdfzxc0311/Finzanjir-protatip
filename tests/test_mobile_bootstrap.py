@@ -14,7 +14,7 @@ def test_versioned_mobile_bootstrap_is_read_only_and_explicit_about_limits():
     assert body["readiness"]["stage"] == "synthetic_prototype"
     assert len(body["readiness"]["layers"]) == 16
     assert body["readiness"]["storage"]["schema"]["consistent"] is True
-    assert body["readiness"]["storage"]["schema"]["current_version"] == 1
+    assert body["readiness"]["storage"]["schema"]["current_version"] == 2
     assert body["capabilities"]["signal_catalogue_read"] is True
     assert body["capabilities"]["citizen_portal"] is False
     assert body["capabilities"]["citizen_authentication"] is False
