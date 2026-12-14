@@ -1,7 +1,7 @@
-"""Declarative access and field-disclosure policy contract.
+"""Declarative access policy and role-aware production read serializers.
 
-This is a policy catalogue/evaluation helper, not verified identity, session auth,
-or production enforcement. Production writes remain disabled in main.py.
+OIDC identity is verified in authentication.py; main.py applies endpoint role gates.
+Production writes and external exports remain disabled.
 """
 from __future__ import annotations
 from typing import Any
@@ -24,15 +24,15 @@ SENSITIVE_FIELDS={"pan","card_number","cvv","cvc","otp","otp_value","pin","pin_c
 FIELD_SETS:dict[str,dict[str,list[str]]]={
  "case":{
   "citizen":["case_id","status","created_at","appeal_status","masked_card_last4"],
-  "analyst":["case_id","risk_band","risk_score","reason_codes","pseudonymous_refs","created_at"],
-  "reviewer":["case_id","risk_band","risk_score","reason_codes","evidence_refs","review_history"],
+  "analyst":["case_id","status","risk_band","risk_score","reason_codes","pseudonymous_refs","created_at"],
+  "reviewer":["case_id","status","risk_band","risk_score","reason_codes","evidence_refs","created_at"],
   "auditor":["case_id","event_type","actor_role","occurred_at","record_hash"],
   "bank_operator":["case_id","authorised_transaction_ref","bank_review_status"],
  },
  "evidence":{
   "citizen":["evidence_ref","source_type","observed_at","limitations"],
-  "analyst":["evidence_ref","source_type","observed_at","source_authentication","limitations"],
-  "reviewer":["evidence_ref","source_type","observed_at","source_authentication","review_notes","limitations"],
+  "analyst":["evidence_ref","source_type","observed_at","source_authentication","limitations","created_at"],
+  "reviewer":["evidence_ref","source_type","observed_at","source_authentication","limitations","created_at"],
   "auditor":["evidence_ref","source_type","created_at","record_hash"],
  },
  "appeal":{
@@ -132,4 +132,39 @@ def evaluate_disclosure(role: str, resource: str, requested_fields: list[str],
             "Identity, recipient ownership, lawful basis and consent are not authenticated.",
             "The result is not connected to production serializers, downloads or external sharing.",
         ],
+    }
+
+
+def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> dict[str, Any]:
+    """Return only the role/resource allowlist; unknown roles/resources fail closed."""
+    normal_role = role.strip().lower()
+    normal_resource = resource.strip().lower()
+    allowed = set(FIELD_SETS.get(normal_resource, {}).get(normal_role, []))
+    if not allowed or not isinstance(record, dict):
+        return {}
+
+    candidate: dict[str, Any] = record
+    if normal_resource == "case":
+        summary = record.get("summary") if isinstance(record.get("summary"), dict) else {}
+        indicators = summary.get("indicators", []) if isinstance(summary, dict) else []
+        if not isinstance(indicators, list):
+            indicators = []
+        valid_indicators = [item for item in indicators if isinstance(item, dict)]
+        candidate = {
+            "case_id": record.get("case_id"),
+            "status": record.get("status"),
+            "risk_score": record.get("risk_score"),
+            "risk_band": record.get("risk_band"),
+            "created_at": record.get("created_at"),
+            "reason_codes": sorted({item["indicator_id"] for item in valid_indicators
+                                    if isinstance(item.get("indicator_id"), str)}),
+            "evidence_refs": sorted({item["evidence_ref"] for item in valid_indicators
+                                     if isinstance(item.get("evidence_ref"), str) and item["evidence_ref"].startswith("SYN-")}),
+            "pseudonymous_refs": [],
+        }
+
+    return {
+        key: candidate[key]
+        for key in sorted(allowed)
+        if key in candidate and key not in SENSITIVE_FIELDS
     }
