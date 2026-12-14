@@ -408,7 +408,8 @@ PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deploym
 - Dashboard now displays a cancellation control for pending intents created by its own fixed demo requester identifier.
 - Added regression coverage for wrong-actor denial, requester cancellation, terminal-state review rejection and audit-chain verification. REQ-007 traceability and L07 governance notes were updated.
 - Important limitation: actor identifiers remain operator-supplied strings, not authenticated principals. This is a synthetic workflow control, not secure identity proof or a production cancellation guarantee.
-- The new test and dashboard JavaScript syntax checks are awaiting GitHub Actions results. No passing status is claimed for this checkpoint yet.
+- Code checkpoint `3b1f73bc6f32a914eed6abc6a2b34b2b453b8e43` passed Actions #661 (push) and #662 (pull request). Dashboard JavaScript syntax passed; SQLite: 84 passed (3 warnings); PostgreSQL: 84 passed (3 warnings).
+- Push CI artifact digest: `sha256:8a4a65055d9f9deac3a762d642444c500970d647656f906470c5d9328920cacc`. PR CI artifact digest: `sha256:49d791e0a576a49608b260eafffe533dc42d8fb08123ded0f32d58ef1e8e4bad`. Artifacts are unsigned test-execution records, not signed release attestations.
 - Timeout/expiry, retry orchestration, transactional outbox, fault-injection and authenticated RBAC remain open.
 
 PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
