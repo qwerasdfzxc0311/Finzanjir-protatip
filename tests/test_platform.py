@@ -27,7 +27,7 @@ def test_health_and_readiness_are_explicit_about_demo_scope(client):
     assert data["transaction_blocking"] == "not_supported"
     assert data["storage"]["production_requires_postgresql"] is True
     statuses = {x["id"]: x["status"] for x in data["layers"]}
-    assert statuses["L05"] == "read_only_source_registry_no_rule_activation"
+    assert statuses["L05"] == "read_only_rule_manifest_hash_unapproved_no_rule_activation_or_rollback"
     assert statuses["L08"] == "synthetic_case_graph_exact_reference_cross_match"
     assert statuses["L09"] == "synthetic_appeal_review_and_citizen_field_policy_no_citizen_authentication"
 
