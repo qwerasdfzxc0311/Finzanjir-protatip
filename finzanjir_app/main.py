@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+from .authentication import Principal, AuthenticationError, AuthenticationConfigurationError, verify_access_token
 from .risk import evaluate
 from .quality import assess_quality
 from .research import list_research_hypotheses
@@ -52,35 +53,53 @@ def startup() -> None:
     init_bank_readiness_store()
     init_automation_store()
 
-def tenant_id(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
+def current_principal(authorization: str | None = Header(default=None, alias="Authorization")) -> Principal:
     mode = os.getenv("FINZANJIR_AUTH_MODE", "demo").lower()
     if mode == "demo":
-        # Public demo is deliberately pinned to one synthetic tenant. A caller
-        # cannot select another tenant by changing an HTTP header.
-        return "demo-bank"
+        # Demo is a fixed synthetic service principal, never a caller-selected identity.
+        return Principal(subject="demo-service", tenant_id="demo-bank", roles=(), issuer="demo", audience="demo")
     if mode != "production":
         raise HTTPException(503, "Unsupported authentication mode.")
+    if not authorization:
+        raise HTTPException(401, "A valid OIDC bearer token is required.",
+                            headers={"WWW-Authenticate": "Bearer"})
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(401, "A valid OIDC bearer token is required.",
+                            headers={"WWW-Authenticate": "Bearer"})
     try:
-        key_map = json.loads(os.getenv("FINZANJIR_TENANT_KEYS", "{}"))
-    except json.JSONDecodeError as exc:
-        raise HTTPException(503, "Tenant key configuration is invalid.") from exc
-    if not isinstance(key_map, dict) or not x_api_key:
-        raise HTTPException(401, "A valid bank API key is required.")
-    tenant = next((v for k, v in key_map.items()
-                   if isinstance(k, str) and isinstance(v, str) and hmac.compare_digest(k, x_api_key)), None)
-    if not tenant or not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", tenant):
-        raise HTTPException(401, "A valid bank API key is required.")
-    return tenant
+        return verify_access_token(token.strip())
+    except AuthenticationConfigurationError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except AuthenticationError as exc:
+        raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+def tenant_id(principal: Principal = Depends(current_principal)) -> str:
+    return principal.tenant_id
+
+
+def require_roles(*allowed_roles: str):
+    permitted = frozenset(role.strip().lower() for role in allowed_roles)
+    def dependency(principal: Principal = Depends(current_principal)) -> None:
+        if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "demo":
+            return None
+        if not permitted.intersection(principal.roles):
+            raise HTTPException(403, "Authenticated principal does not have a role permitted for this resource.")
+        return None
+    return dependency
+
 
 def write_guard(tenant: str = Depends(tenant_id)) -> None:
-    # API-key authentication alone is not role-based authorisation. Keep every
-    # mutating route closed outside the synthetic demo until RBAC and governance exist.
+    # OIDC identity is not sufficient authorisation to mutate bank/case records.
+    # Keep every mutating route closed until full governance and bank approvals exist.
     if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() != "demo":
         raise HTTPException(
             503,
             "Write operations are disabled until RBAC, source verification and bank data governance are implemented.",
         )
     return None
+
 
 class IndicatorEvidenceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -301,7 +320,7 @@ def create_case_outcome(
     return result
 
 
-@app.get("/api/cases/{case_id}/outcomes")
+@app.get("/api/cases/{case_id}/outcomes", dependencies=[Depends(require_roles("reviewer"))])
 def get_case_outcomes(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = list_case_outcomes(tenant, case_id)
     if result is None:
@@ -341,7 +360,7 @@ def link_case_signal_event(
     return result
 
 
-@app.get("/api/cases/{case_id}/signal-events")
+@app.get("/api/cases/{case_id}/signal-events", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def get_case_signal_events(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = list_case_signal_events(tenant, case_id)
     if result is None:
@@ -390,7 +409,7 @@ def create_appeal(
     return result
 
 
-@app.get("/api/cases/{case_id}/appeals")
+@app.get("/api/cases/{case_id}/appeals", dependencies=[Depends(require_roles("reviewer"))])
 def get_case_appeals(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = list_case_appeals(tenant, case_id)
     if result is None:
@@ -523,18 +542,18 @@ class VerificationRunRequest(BaseModel):
         return value
 
 
-@app.get("/api/verification/runs")
+@app.get("/api/verification/runs", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_run_list(limit: int = Query(default=50, ge=1, le=100), tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"records": list_verification_runs(tenant, limit), "source_authentication": "not_verified", "data_mode": "synthetic"}
 
-@app.get("/api/verification/runs/{evidence_id}")
+@app.get("/api/verification/runs/{evidence_id}", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = get_verification_run(tenant, evidence_id)
     if result is None:
         raise HTTPException(404, "Verification evidence not found in this tenant.")
     return result
 
-@app.get("/api/verification/runs/{evidence_id}/verify")
+@app.get("/api/verification/runs/{evidence_id}/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_run_verify(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = verify_verification_run(tenant, evidence_id)
     if result is None:
@@ -577,19 +596,19 @@ class VerificationFindingEventRequest(BaseModel):
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
 
 
-@app.get("/api/verification/findings")
+@app.get("/api/verification/findings", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_finding_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     return {"findings":list_verification_findings(tenant,limit),"source_verification":"operator_supplied_unverified"}
 
 
-@app.get("/api/verification/findings/{finding_id}")
+@app.get("/api/verification/findings/{finding_id}", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=get_verification_finding(tenant,finding_id)
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
     return result
 
 
-@app.get("/api/verification/findings/{finding_id}/verify")
+@app.get("/api/verification/findings/{finding_id}/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def verification_finding_verify(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     result=verify_verification_finding(tenant,finding_id)
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
@@ -745,7 +764,7 @@ def create_graph_edge(
     return result
 
 
-@app.get("/api/cases/{case_id}/graph")
+@app.get("/api/cases/{case_id}/graph", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def get_case_graph(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = list_case_graph(tenant, case_id)
     if result is None:
@@ -843,7 +862,7 @@ def rules() -> dict[str, Any]:
                             "family": val[2], "status": "synthetic_prototype"}
                            for key, val in INDICATORS.items()]}
 
-@app.get("/api/cases/{case_id}/timeline")
+@app.get("/api/cases/{case_id}/timeline", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def case_timeline(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     events = list_case_events(tenant, case_id)
     if events is None:
@@ -877,14 +896,14 @@ def record_evidence(case_id: str, request: EvidenceRequest, tenant: str = Depend
         raise HTTPException(404, "Case not found in this tenant.")
     return result
 
-@app.get("/api/cases/{case_id}/evidence")
+@app.get("/api/cases/{case_id}/evidence", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def case_evidence(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     result = list_case_evidence(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
     return {"case_id": case_id, "evidence": result}
 
-@app.get("/api/cases")
+@app.get("/api/cases", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def cases(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"cases": list_cases(tenant), "data_mode": "synthetic"}
 
@@ -900,7 +919,7 @@ def human_review(case_id: str, request: HumanReviewRequest, tenant: str = Depend
     return {"case": result, "decision_recorded_by": request.actor,
             "note": "Human review recorded; this is not a legal finding and no bank action was executed."}
 
-@app.get("/api/audit/verify")
+@app.get("/api/audit/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
 def audit_verify(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return verify_audit(tenant)
 
@@ -1072,7 +1091,7 @@ class KnowledgeReviewRequest(BaseModel):
     def knowledge_review_note_is_minimised(cls,value: str) -> str:
         return _validate_synthetic_metadata_text(value)
 
-@app.get("/api/knowledge/entries")
+@app.get("/api/knowledge/entries", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def knowledge_entry_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     return {"entries":list_knowledge_entries(tenant),"source_authentication":"not_verified",
             "authoritative":False,"data_mode":"synthetic"}
@@ -1092,7 +1111,7 @@ def knowledge_entry_review(entry_id: str,request: KnowledgeReviewRequest,tenant:
     if result is None: raise HTTPException(404,"Knowledge entry not found in this tenant.")
     return result
 
-@app.get("/api/knowledge/answer/{topic_key}")
+@app.get("/api/knowledge/answer/{topic_key}", dependencies=[Depends(require_roles("analyst", "reviewer"))])
 def knowledge_answer(topic_key: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
     if not re.fullmatch(r"[a-z0-9._-]{3,80}",topic_key):
         raise HTTPException(422,"topic_key format is invalid.")
@@ -1350,7 +1369,7 @@ class AutomationIntentCancelRequest(BaseModel):
     actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
 
 
-@app.post("/api/disclosure/evaluate")
+@app.post("/api/disclosure/evaluate", dependencies=[Depends(require_roles("privacy_officer"))])
 def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
     payload=request.model_dump()
     return evaluate_disclosure(
@@ -1362,7 +1381,7 @@ def disclosure_evaluate(request: DisclosureEvaluationRequest) -> dict[str, Any]:
     )
 
 
-@app.get("/api/automation/intents")
+@app.get("/api/automation/intents", dependencies=[Depends(require_roles("reviewer", "security_officer"))])
 def automation_intent_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
     return {"intents":list_action_intents(tenant,limit),"execution":"disabled"}
 
