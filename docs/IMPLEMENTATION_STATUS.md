@@ -359,3 +359,24 @@ Verified L13 code checkpoint before this follow-up: `01ae25cea837cb41b4d89b02c42
 - The prior checkpoint #602/#603 failed one assertion because the test expected the pre-review status after a review event. The assertion was corrected to expect the latest review state; #604/#605 then passed.
 
 The subsequent hash-verification status propagation, regression assertion and traceability wording were verified on documentation checkpoint `348ad4d727eb6e706c886577156ef9fe6d1feac9`: Actions #612 (push) and #613 (pull request) both passed. Dashboard JavaScript syntax passed; SQLite 79 passed, 3 warnings; PostgreSQL 79 passed, 3 warnings. Push artifact digest: `sha256:3627a30e9522a506658a72addeec6cd537d55115a20d39183fc4af197b7868de`. PR artifact digest: `sha256:6e6b2dfe6eb6b3c27bd41cabcf0d473ae48bbefc29dcd28377fdad64b0da561e`. Artifacts are unsigned CI run records, not authenticated reviewer identities or signed release attestations. PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
+
+
+## 2026-12-14 — L06 disclosure policy preview verified
+
+- Added `POST /api/disclosure/evaluate`, a read-only, synthetic-only dry-run evaluator for role, resource, purpose, recipient allowlist, requested fields, operator-declared lawful-basis status and consent/exception status.
+- Evaluator checks role-purpose mapping, recipient reference, and requested fields against role/resource field sets; sensitive and unknown fields are denied.
+- Successful result is `PREVIEW_ONLY`, never `ALLOW`. External sharing and export execution remain disabled for every outcome. The evaluator does not create a download, serialize a live case, or transmit data.
+- Identity, recipient ownership, lawful basis and consent remain unauthenticated/operator-supplied. The preview is not a disclosure authorisation and is not connected to production serializers/exports.
+- Dashboard now exposes the dry-run fields and displays preview/denied fields plus the non-enforcement limits.
+- L06 architecture next gate now states the remaining work: authenticated identity, independently verified recipient and lawful basis/consent, serializer field filtering, and approval before any export.
+- Regression tests cover allowed preview, sensitive field denial, role/purpose mismatch, unlisted recipient and non-synthetic input. REQ-006 traceability updated.
+
+Verified code checkpoint: `49eafbb1f9428afe87a16b5b7ad2b9a41491ef88`.
+- Actions #628 (push) and #629 (pull request) both passed dashboard JavaScript syntax.
+- SQLite: 81 passed, 3 warnings.
+- PostgreSQL: 81 passed, 3 warnings.
+- Push artifact digest: `sha256:1313db41e0a9844b2542799bdbeee193a6bbf451b7ca61b2d0ea3347565357ab`.
+- PR artifact digest: `sha256:8d6432267d5fb85b19d1a93c824bf94f157336d12e7616642a029693c2f6e1f9`.
+- Artifacts are unsigned CI execution records, not signed release attestations or independent reviewer evidence.
+
+PR #1 remains Draft/open/unmerged. No main-branch write, merge or Render deployment. Pilot/production remain blocked.
