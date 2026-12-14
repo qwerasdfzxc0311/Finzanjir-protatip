@@ -989,8 +989,12 @@ class PrivacyDispositionReview(BaseModel):
         return _validate_synthetic_metadata_text(value)
 
 @app.get("/api/privacy/retention-policies", dependencies=[Depends(require_roles("privacy_officer", "auditor"))])
-def privacy_retention_policy_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"policies":list_retention_policies(tenant),"enforcement_enabled":False,"data_mode":"synthetic"}
+def privacy_retention_policy_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    policies = list_retention_policies(tenant)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "privacy_officer", "auditor")
+        policies = [filter_record_fields(role or "", "privacy_policy", item) for item in policies]
+    return {"policies":policies,"enforcement_enabled":False,"data_mode":"synthetic"}
 
 @app.post("/api/privacy/retention-policies",dependencies=[Depends(write_guard)])
 def privacy_retention_policy_create(request: RetentionPolicyRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
@@ -999,8 +1003,12 @@ def privacy_retention_policy_create(request: RetentionPolicyRequest,tenant: str 
     except ValueError as exc: raise HTTPException(409,str(exc)) from exc
 
 @app.get("/api/privacy/disposition-requests", dependencies=[Depends(require_roles("privacy_officer", "auditor"))])
-def privacy_disposition_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"requests":list_disposition_requests(tenant),"physical_deletion_enabled":False,"archive_execution_enabled":False}
+def privacy_disposition_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    requests = list_disposition_requests(tenant)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "privacy_officer", "auditor")
+        requests = [filter_record_fields(role or "", "privacy_request", item) for item in requests]
+    return {"requests":requests,"physical_deletion_enabled":False,"archive_execution_enabled":False}
 
 @app.post("/api/privacy/disposition-requests",dependencies=[Depends(write_guard)])
 def privacy_disposition_create(request: PrivacyDispositionRequest,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
@@ -1052,8 +1060,12 @@ class SecurityIncidentUpdate(BaseModel):
         return _validate_synthetic_metadata_text(value)
 
 @app.get("/api/security/incidents", dependencies=[Depends(require_roles("security_officer", "auditor"))])
-def security_incident_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"incidents":list_security_incidents(tenant),"automatic_containment":False,
+def security_incident_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    incidents = list_security_incidents(tenant)
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "security_officer", "auditor")
+        incidents = [filter_record_fields(role or "", "security_incident", item) for item in incidents]
+    return {"incidents":incidents,"automatic_containment":False,
             "credential_revocation":False,"bank_action":False,"data_mode":"synthetic"}
 
 @app.post("/api/security/incidents",dependencies=[Depends(write_guard)])
@@ -1062,9 +1074,12 @@ def security_incident_create(request: SecurityIncidentRequest,tenant: str = Depe
     return create_security_incident(tenant,request.model_dump(exclude={"synthetic"}),actor="demo-incident-reporter")
 
 @app.get("/api/security/incidents/{incident_id}", dependencies=[Depends(require_roles("security_officer", "auditor"))])
-def security_incident_detail(incident_id: str,tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def security_incident_detail(incident_id: str,tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result=get_security_incident(tenant,incident_id)
     if result is None: raise HTTPException(404,"Security incident not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "security_officer", "auditor")
+        result = filter_record_fields(role or "", "security_incident", result)
     return result
 
 @app.post("/api/security/incidents/{incident_id}/updates",dependencies=[Depends(write_guard)])
