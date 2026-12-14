@@ -557,3 +557,11 @@ Status: OIDC verifier and selected production read-route role gates are implemen
 - Push CI artifact digest: `sha256:dc23b264677ef3c97bc3a4ecc6e67accfb213c5df48592d4c968486978f7d2de`.
 - PR CI artifact digest: `sha256:579cc52827117a95879ef8db16a55f22a3af27b0c2725cd5e0e072bb848f5e88`.
 - The test uses a controlled verifier fixture; it validates API tenant binding and spoofed-header resistance, not a live external identity provider. CI artifacts remain unsigned.
+## L04 OIDC negative-claim validation coverage — 2026-12-14
+
+- Extended the signed-token regression test to reject a future `nbf`, malformed tenant claim, non-list roles claim and missing required `iat` claim.
+- The same test also confirms the JWKS client instance is reused across repeated token checks for the same configured endpoint.
+- Code/test checkpoint `1e298968993936b65f5b134298128854760782d0`: Actions #839 push and #840 PR completed successfully; dashboard JavaScript syntax passed; SQLite 95 passed (3 warnings); PostgreSQL 95 passed (3 warnings).
+- Push CI artifact digest: `sha256:92317ade758104e2ba8d10d63df158350fbeb26b0bce4b39c94b5d3bb297daa8`.
+- PR CI artifact digest: `sha256:1add9e9c7559c260e3d2199d0f399c58452d96414abe5faeb2b1f848096995ea`.
+- OIDC verification still depends on operator-configured trusted issuer/audience/JWKS settings; no real bank identity provider or token revocation feed is configured. Production writes remain disabled.
