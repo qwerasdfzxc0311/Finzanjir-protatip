@@ -8,7 +8,7 @@ The core store now maintains a schema_migrations ledger in both SQLite and Postg
 - SHA-256 checksum of the exact SQL definition;
 - UTC application timestamp.
 
-The current legacy core-store schema is adopted as migration 1 (baseline_schema). Existing databases without a ledger are upgraded by running the idempotent baseline DDL (CREATE TABLE/INDEX IF NOT EXISTS) and recording its checksum. Repeated startup does not reapply an already-recorded migration.
+The current legacy core-store schema is adopted as migration 1 (baseline_schema). Existing databases without a ledger are upgraded by running the idempotent baseline DDL (CREATE TABLE/INDEX IF NOT EXISTS) and recording its checksum. Repeated startup does not reapply an already-recorded migration. PostgreSQL startup uses a transaction-level advisory lock and SQLite uses an immediate write transaction to serialize schema upgrades; each migration and its ledger row are committed together.
 
 Startup fails closed if:
 - the database is newer than the code supports;
@@ -20,7 +20,7 @@ Startup fails closed if:
 1. Never edit BASELINE_SCHEMA_SQL or any migration already applied to an environment.
 2. Add a new SQL constant and append the next version to SCHEMA_MIGRATIONS.
 3. Keep each migration idempotent where feasible; use explicit data backfill rules for non-idempotent changes.
-4. Add tests for fresh database, upgrade from the previous version, repeated application, checksum mismatch and rollback/recovery behaviour.
+4. Add tests for fresh database, upgrade from the previous version, repeated application, checksum mismatch, version gaps, unsupported future versions and transactional rollback.
 5. Run the full SQLite and PostgreSQL CI suites before deployment.
 6. Back up the target database and rehearse restore before applying production migrations.
 7. Record migration version, commit SHA, operator, time, backup reference and outcome in the deployment evidence.
