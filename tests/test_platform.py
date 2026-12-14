@@ -1915,13 +1915,14 @@ def test_field_disclosure_contract_excludes_sensitive_fields_and_unknown_roles(c
     assert unknown["field_policy_defined"] is False
     from finzanjir_app.access_governance import FIELD_SETS, filter_record_fields
     monkeypatch.setitem(FIELD_SETS["case"], "analyst",
-                        [*FIELD_SETS["case"]["analyst"], "cvv", "pan", "password"])
+                        [*FIELD_SETS["case"]["analyst"], "cvv", "pan", "password", "cardNumber", "otpValue"])
     filtered = filter_record_fields("analyst", "case", {
         "case_id": "CASE-SYN-001", "risk_score": 75,
         "cvv": "123", "pan": "4111111111111111", "password": "not-allowed",
+        "cardNumber": "4111111111111111", "otpValue": "654321",
     })
     assert filtered["case_id"] == "CASE-SYN-001" and filtered["risk_score"] == 75
-    assert not {"cvv", "pan", "password"} & set(filtered)
+    assert not {"cvv", "pan", "password", "cardNumber", "otpValue"} & set(filtered)
 
 
 def test_readiness_reflects_l04_l06_l09_access_contracts(client):
