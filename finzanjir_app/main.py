@@ -22,7 +22,7 @@ from .signal_registry import get_registry, get_signal, match_illustrative_rules
 from .requirements_registry import get_requirements, get_requirement
 from .layer_governance import get_layer_architecture, get_layer
 from .traceability import get_traceability
-from .verification_evidence import (init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding)
+from .verification_evidence import (init_verification_store, create_verification_run, list_verification_runs, get_verification_run, verify_verification_run, create_verification_finding, append_verification_finding_event, list_verification_findings, get_verification_finding, verify_verification_finding, record_verification_finding_review)
 from .signal_detector import detect_synthetic_signals
 from .knowledge_governance import init_knowledge_store, create_knowledge_entry, list_knowledge_entries, review_knowledge_entry, answer_from_knowledge
 from .performance import performance_profile, run_synthetic_benchmark, run_synthetic_concurrency_benchmark, run_storage_roundtrip_benchmark
@@ -607,6 +607,24 @@ def verification_finding_event(finding_id: str,request: VerificationFindingEvent
     if request.synthetic is not True: raise HTTPException(400,"Only explicitly synthetic verification finding events can be recorded.")
     try:
         result=append_verification_finding_event(tenant,finding_id,request.model_dump(exclude={"synthetic","actor"}),request.actor)
+    except ValueError as exc: raise HTTPException(409,str(exc)) from exc
+    if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    return result
+
+
+class VerificationFindingReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    synthetic: StrictBool
+    decision: Literal["ACCEPT","REJECT"]
+    note: str = Field(min_length=8,max_length=500)
+    reviewer_actor: str = Field(min_length=2,max_length=80,pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+@app.post("/api/verification/findings/{finding_id}/review",dependencies=[Depends(write_guard)])
+def verification_finding_review(finding_id: str,request: VerificationFindingReviewRequest,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+    if request.synthetic is not True: raise HTTPException(400,"Only explicitly synthetic finding reviews can be recorded.")
+    try:
+        result=record_verification_finding_review(tenant,finding_id,request.decision,request.note,request.reviewer_actor)
     except ValueError as exc: raise HTTPException(409,str(exc)) from exc
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
     return result
