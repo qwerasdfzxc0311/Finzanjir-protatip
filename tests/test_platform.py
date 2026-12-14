@@ -2256,6 +2256,84 @@ def test_l06_extended_production_read_serializers_minimise_cross_layer_records(c
 
 
 
+
+def test_l06_graph_cross_match_and_research_validation_serializers_are_minimised(client, monkeypatch):
+    case = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-L06-GRAPH-01", "synthetic": True,
+        "features": {"amount_deviation": True, "new_device": True, "new_recipient": True, "rapid_outflow": True},
+    }).json()["case"]
+    case_id = case["case_id"]
+    evidence = client.post(f"/api/cases/{case_id}/evidence", headers=HEADERS, json={
+        "evidence_ref": "SYN-L06-GRAPH-EVD-01", "source_type": "synthetic_device",
+        "observed_at": "2026-12-14T08:00:00Z", "reliability": 55,
+        "description": "Synthetic graph evidence for serializer test",
+        "limitations": "Synthetic only; no external source verification.",
+    })
+    assert evidence.status_code == 200
+    edge = client.post(f"/api/cases/{case_id}/graph/edges", headers=HEADERS, json={
+        "synthetic": True, "source_entity_type": "card_reference",
+        "source_entity_ref": "SYN-CARD-L06-01", "relationship_type": "uses",
+        "target_entity_type": "device_reference", "target_entity_ref": "SYN-DEVICE-L06-01",
+        "evidence_ref": "SYN-L06-GRAPH-EVD-01", "observed_at": "2026-12-14T08:00:00Z",
+        "declared_confidence": 60,
+        "limitations": "Synthetic link only; not proof of common control.",
+    })
+    assert edge.status_code == 200
+
+    validation = client.post("/api/research/validations", headers=HEADERS, json={
+        "synthetic": True, "hypothesis_id": "HYP-ATMOS-001",
+        "source_ref": "SYN-SOURCE-L06-RESEARCH-01",
+        "source_description": "Synthetic validation source description.",
+        "collection_method": "Synthetic test fixture; no external source was contacted.",
+        "sample_definition": "Artificial records with no personal or bank data.",
+        "period_start": "2026-01-01", "period_end": "2026-01-31",
+        "alternative_explanations": ["Authorised family payment"],
+        "lawful_basis_assessment": "Synthetic fixture only; no personal data is processed.",
+        "minimised_fields": ["synthetic_event_ref", "event_time"],
+        "repeatability_result": "Repeatable within the fixed synthetic fixture only.",
+        "data_quality_result": "All required synthetic fields are present.",
+        "false_positive_analysis": "Not statistically estimable from this synthetic fixture.",
+        "false_negative_analysis": "Not statistically estimable from this synthetic fixture.",
+        "privacy_security_review": "No personal data; production review remains outstanding.",
+        "reviewer_role": "demo-reviewer", "decision": "MORE_EVIDENCE_REQUIRED",
+        "version": "validation-l06-1", "actor": "demo-research-reviewer",
+    })
+    assert validation.status_code == 200
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    state = {"roles": ("analyst",)}
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="production-reader", tenant_id="demo-bank", roles=state["roles"],
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    headers = {"Authorization": "Bearer verified-test-token"}
+
+    graph = client.get(f"/api/cases/{case_id}/graph", headers=headers).json()
+    assert len(graph["nodes"]) == 2 and len(graph["edges"]) == 1
+    assert set(graph["edges"][0]) == {
+        "source", "target", "relationship_type", "observed_at",
+        "declared_confidence", "source_authentication", "risk_score_effect",
+    }
+    assert set(graph["edges"][0]["source"]) == {"entity_type", "entity_ref"}
+    assert "limitations" not in graph["edges"][0] and "evidence_ref" not in graph["edges"][0]
+
+    cross = client.get("/api/cross-match?entity_type=card_reference&entity_ref=SYN-CARD-L06-01", headers=headers).json()
+    assert cross["match_count"] == 1 and cross["finding"] is False
+    assert "limitations" not in cross
+    assert "limitations" not in cross["matches"][0]
+    assert "edge_id" not in cross["matches"][0]
+    assert set(cross["matches"][0]["source"]) == {"entity_type", "entity_ref"}
+
+    state["roles"] = ("auditor",)
+    research = client.get("/api/research/validations", headers=headers).json()["records"]
+    record = next(x for x in research if x["source_ref"] == "SYN-SOURCE-L06-RESEARCH-01")
+    assert record["decision"] == "MORE_EVIDENCE_REQUIRED"
+    assert "risk_engine_enabled" in record
+    assert not {"source_description", "collection_method", "sample_definition",
+                "alternative_explanations", "lawful_basis_assessment",
+                "false_positive_analysis", "false_negative_analysis",
+                "privacy_security_review", "tenant_id", "actor"} & set(record)
+
+
 def test_l15_bounded_concurrency_probe_is_synthetic_and_has_no_side_effects(client):
     audit_before=client.get("/api/audit/verify",headers=HEADERS).json()["records_checked"]
     result=client.get("/api/performance/concurrency-benchmark?workers=4&iterations=80")
