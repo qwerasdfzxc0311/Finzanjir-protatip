@@ -2,13 +2,13 @@
 
 ## Implemented foundation
 
-The core store now maintains a schema_migrations ledger in both SQLite and PostgreSQL. Module-specific stores still create their own tables outside this central ledger; the full database schema is therefore not yet covered by one migration chain. Each migration row records:
+The application now maintains one schema_migrations ledger in both SQLite and PostgreSQL for core and module-owned tables. Migration 1 adopts the core Case/evidence/event schema; migration 2 creates the validation, privacy/security governance, knowledge, verification evidence, bank-readiness, automation and bounded L15 probe tables. Application startup applies this chain before serving requests; module tables are no longer created independently during startup. Each migration row records:
 - monotonically increasing version;
 - immutable migration name;
 - SHA-256 checksum of the exact SQL definition;
 - UTC application timestamp.
 
-The current legacy core-store schema is adopted as migration 1 (baseline_schema). Existing databases without a ledger are upgraded by running the idempotent baseline DDL (CREATE TABLE/INDEX IF NOT EXISTS) and recording its checksum. Repeated startup does not reapply an already-recorded migration. PostgreSQL startup uses a transaction-level advisory lock and SQLite uses an immediate write transaction to serialize schema upgrades; each migration and its ledger row are committed together.
+The current legacy core-store schema is adopted as migration 1 (baseline_schema). Migration 2 (module_store_schema) creates all application-owned module tables and indexes. Existing databases without a ledger are upgraded in order. For a legacy research_validations table created before source_ref existed, migration 2 adds the missing column with a neutral legacy marker without deleting existing records. Repeated startup does not reapply an already-recorded migration. PostgreSQL startup uses a transaction-level advisory lock and SQLite uses an immediate write transaction to serialize schema upgrades; each migration and its ledger row are committed together.
 
 Startup fails closed if:
 - the database is newer than the code supports;
