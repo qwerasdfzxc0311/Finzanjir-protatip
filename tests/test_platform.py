@@ -280,6 +280,45 @@ def test_production_oidc_authentication_and_role_gate_read_routes(client, monkey
     assert client.get("/api/cases", headers={"Authorization": "Bearer valid-token"}).status_code == 403
 
 
+
+def test_l06_production_case_evidence_and_timeline_serializers_apply_allowlists(client, monkeypatch):
+    created = client.post("/api/demo/run", headers=HEADERS, json={
+        "transaction_ref": "TEST-L06-SERIALIZER-01", "synthetic": True,
+        "features": {"new_device": True, "new_recipient": True},
+    })
+    assert created.status_code == 200
+    case_id = created.json()["case"]["case_id"]
+    evidence = client.post(f"/api/cases/{case_id}/evidence", headers=HEADERS, json={
+        "evidence_ref": "SYN-L06-EVIDENCE-01", "source_type": "synthetic_device",
+        "observed_at": "2026-12-14T08:00:00Z", "reliability": 60,
+        "description": "Synthetic device evidence for serializer test",
+        "limitations": "No bank source authentication is available",
+    })
+    assert evidence.status_code == 200
+
+    monkeypatch.setenv("FINZANJIR_AUTH_MODE", "production")
+    monkeypatch.setattr("finzanjir_app.main.verify_access_token", lambda token: Principal(
+        subject="analyst-serializer", tenant_id="demo-bank", roles=("analyst",),
+        issuer="https://identity.example.test", audience="finzanjir-api"))
+    headers = {"Authorization": "Bearer valid-token"}
+
+    case_rows = client.get("/api/cases", headers=headers).json()["cases"]
+    case_row = next(item for item in case_rows if item["case_id"] == case_id)
+    assert {"case_id", "status", "risk_band", "risk_score", "reason_codes", "created_at"} <= set(case_row)
+    assert not {"tenant_id", "transaction_ref", "summary", "updated_at"} & set(case_row)
+    assert "reason_codes" in case_row and case_row["reason_codes"]
+
+    evidence_rows = client.get(f"/api/cases/{case_id}/evidence", headers=headers).json()["evidence"]
+    evidence_row = evidence_rows[0]
+    assert {"evidence_ref", "source_type", "observed_at", "source_authentication", "limitations"} <= set(evidence_row)
+    assert not {"evidence_id", "reliability", "description"} & set(evidence_row)
+
+    timeline = client.get(f"/api/cases/{case_id}/timeline", headers=headers).json()["events"]
+    assert timeline
+    assert set(timeline[0]) <= {"event_id", "event_type", "occurred_at"}
+
+
+
 def test_oidc_jwks_verifier_checks_signature_issuer_audience_and_claims(monkeypatch):
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_key = private_key.public_key()
