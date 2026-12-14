@@ -15,6 +15,8 @@ def test_schema_migration_ledger_is_checksummed_and_idempotent(monkeypatch, tmp_
     store.init_db()
     first = store.schema_status()
     assert first["backend"] == "sqlite"
+    assert first["scope"] == "core_store_tables_only"
+    assert first["complete_database_migrations"] is False
     assert first["current_version"] == 1
     assert first["latest_supported_version"] == 1
     assert first["migration_count"] == 1
