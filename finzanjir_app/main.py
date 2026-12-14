@@ -83,6 +83,15 @@ def _principal_role(principal: Principal, *roles: str) -> str | None:
     return None
 
 
+def _filter_production_records(principal: Principal, resource: str, records: list[dict[str, Any]], *roles: str) -> list[dict[str, Any]]:
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() != "production":
+        return records
+    role = _principal_role(principal, *roles)
+    if role is None:
+        return []
+    return [filter_record_fields(role, resource, item) for item in records]
+
+
 def tenant_id(principal: Principal = Depends(current_principal)) -> str:
     return principal.tenant_id
 
@@ -329,10 +338,11 @@ def create_case_outcome(
 
 
 @app.get("/api/cases/{case_id}/outcomes", dependencies=[Depends(require_roles("reviewer"))])
-def get_case_outcomes(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def get_case_outcomes(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_case_outcomes(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    result = _filter_production_records(principal, "case_outcome", result, "reviewer")
     return {
         "case_id": case_id,
         "outcomes": result,
@@ -369,10 +379,11 @@ def link_case_signal_event(
 
 
 @app.get("/api/cases/{case_id}/signal-events", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def get_case_signal_events(case_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def get_case_signal_events(case_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = list_case_signal_events(tenant, case_id)
     if result is None:
         raise HTTPException(404, "Case not found in this tenant.")
+    result = _filter_production_records(principal, "case_signal_event", result, "analyst", "reviewer")
     return {"case_id": case_id, "signal_events": result, "data_mode": "synthetic"}
 
 
@@ -478,15 +489,19 @@ def ingest_synthetic_signal_event(
 
 
 @app.get("/api/signal-events", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def get_signal_event_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"events": list_signal_events(tenant), "data_mode": "synthetic"}
+def get_signal_event_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    events = _filter_production_records(principal, "signal_event", list_signal_events(tenant), "analyst", "reviewer")
+    return {"events": events, "data_mode": "synthetic"}
 
 
 @app.get("/api/signal-events/{event_ref}", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def get_signal_event_detail(event_ref: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def get_signal_event_detail(event_ref: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = get_signal_event(tenant, event_ref)
     if result is None:
         raise HTTPException(404, "Signal event not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "analyst", "reviewer")
+        result = filter_record_fields(role or "", "signal_event", result)
     return result
 
 
@@ -554,14 +569,18 @@ class VerificationRunRequest(BaseModel):
 
 
 @app.get("/api/verification/runs", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_run_list(limit: int = Query(default=50, ge=1, le=100), tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"records": list_verification_runs(tenant, limit), "source_authentication": "not_verified", "data_mode": "synthetic"}
+def verification_run_list(limit: int = Query(default=50, ge=1, le=100), tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    records = _filter_production_records(principal, "verification_run", list_verification_runs(tenant, limit), "auditor", "system_admin")
+    return {"records": records, "source_authentication": "not_verified", "data_mode": "synthetic"}
 
 @app.get("/api/verification/runs/{evidence_id}", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+def verification_run_detail(evidence_id: str, tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
     result = get_verification_run(tenant, evidence_id)
     if result is None:
         raise HTTPException(404, "Verification evidence not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "auditor", "system_admin")
+        result = filter_record_fields(role or "", "verification_run", result)
     return result
 
 @app.get("/api/verification/runs/{evidence_id}/verify", dependencies=[Depends(require_roles("auditor", "system_admin"))])
@@ -608,14 +627,18 @@ class VerificationFindingEventRequest(BaseModel):
 
 
 @app.get("/api/verification/findings", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_finding_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
-    return {"findings":list_verification_findings(tenant,limit),"source_verification":"operator_supplied_unverified"}
+def verification_finding_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
+    findings = _filter_production_records(principal, "verification_finding", list_verification_findings(tenant,limit), "auditor", "system_admin")
+    return {"findings":findings,"source_verification":"operator_supplied_unverified"}
 
 
 @app.get("/api/verification/findings/{finding_id}", dependencies=[Depends(require_roles("auditor", "system_admin"))])
-def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def verification_finding_detail(finding_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=get_verification_finding(tenant,finding_id)
     if result is None: raise HTTPException(404,"Verification finding not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "auditor", "system_admin")
+        result = filter_record_fields(role or "", "verification_finding", result)
     return result
 
 
@@ -1128,8 +1151,9 @@ class KnowledgeReviewRequest(BaseModel):
         return _validate_synthetic_metadata_text(value)
 
 @app.get("/api/knowledge/entries", dependencies=[Depends(require_roles("analyst", "reviewer"))])
-def knowledge_entry_list(tenant: str = Depends(tenant_id)) -> dict[str, Any]:
-    return {"entries":list_knowledge_entries(tenant),"source_authentication":"not_verified",
+def knowledge_entry_list(tenant: str = Depends(tenant_id), principal: Principal = Depends(current_principal)) -> dict[str, Any]:
+    entries = _filter_production_records(principal, "knowledge_entry", list_knowledge_entries(tenant), "analyst", "reviewer")
+    return {"entries":entries,"source_authentication":"not_verified",
             "authoritative":False,"data_mode":"synthetic"}
 
 @app.post("/api/knowledge/entries",dependencies=[Depends(write_guard)])
@@ -1209,14 +1233,18 @@ class BankDataContractRequest(BaseModel):
 
 
 @app.get("/api/integration/data-contracts", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_data_contract_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
-    return {"contracts":list_bank_data_contracts(tenant,limit),"external_connection_enabled":False,"source_verification":"operator_supplied_unverified"}
+def bank_data_contract_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
+    contracts = _filter_production_records(principal, "bank_data_contract", list_bank_data_contracts(tenant,limit), "bank_operator", "system_admin", "auditor")
+    return {"contracts":contracts,"external_connection_enabled":False,"source_verification":"operator_supplied_unverified"}
 
 
 @app.get("/api/integration/data-contracts/{contract_id}", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def bank_data_contract_detail(contract_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=get_bank_data_contract(tenant,contract_id)
     if result is None: raise HTTPException(404,"Bank data contract not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "bank_operator", "system_admin", "auditor")
+        result = filter_record_fields(role or "", "bank_data_contract", result)
     return result
 
 
@@ -1245,13 +1273,17 @@ def bank_integration_readiness_profile() -> dict[str,Any]:
     return readiness_profile()
 
 @app.get("/api/integration/readiness", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_integration_readiness_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id)) -> dict[str,Any]:
-    return {"records":list_bank_readiness(tenant,limit),"external_connection_enabled":False,"data_mode":"synthetic"}
+def bank_integration_readiness_list(limit: int=Query(default=50,ge=1,le=100),tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
+    records = _filter_production_records(principal, "bank_readiness", list_bank_readiness(tenant,limit), "bank_operator", "system_admin", "auditor")
+    return {"records":records,"external_connection_enabled":False,"data_mode":"synthetic"}
 
 @app.get("/api/integration/readiness/{readiness_id}", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
-def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tenant_id)) -> dict[str,Any]:
+def bank_integration_readiness_detail(readiness_id: str,tenant: str=Depends(tenant_id),principal: Principal=Depends(current_principal)) -> dict[str,Any]:
     result=get_bank_readiness(tenant,readiness_id)
     if result is None: raise HTTPException(404,"Bank readiness record not found in this tenant.")
+    if os.getenv("FINZANJIR_AUTH_MODE", "demo").lower() == "production":
+        role = _principal_role(principal, "bank_operator", "system_admin", "auditor")
+        result = filter_record_fields(role or "", "bank_readiness", result)
     return result
 
 @app.get("/api/integration/readiness/{readiness_id}/verify", dependencies=[Depends(require_roles("bank_operator", "system_admin", "auditor"))])
