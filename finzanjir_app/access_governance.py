@@ -125,6 +125,15 @@ FIELD_SETS:dict[str,dict[str,list[str]]]={
   "auditor":["validation_id","hypothesis_id","period_start","period_end","decision","version","created_at","risk_engine_enabled"],
  },
 
+ "knowledge_answer":{
+  "analyst":["status","answer","source","uncertainty","authority","risk_engine_effect","data_mode","reason","pending_review_count","conflicts_count"],
+  "reviewer":["status","answer","source","uncertainty","authority","risk_engine_effect","data_mode","reason","pending_review_count","conflicts_count"],
+ },
+ "knowledge_answer_source":{
+  "analyst":["source_ref","title","locator","authentication","version"],
+  "reviewer":["source_ref","title","locator","authentication","version"],
+ },
+
 }
 
 def get_access_policy()->dict[str,Any]:
@@ -260,6 +269,13 @@ def filter_record_fields(role: str, resource: str, record: dict[str, Any]) -> di
             filter_record_fields(normal_role, "cross_match_item", item)
             for item in record.get("matches", []) if isinstance(item, dict)
         ]
+    if normal_resource == "knowledge_answer":
+        candidate = dict(record)
+        if isinstance(record.get("source"), dict):
+            candidate["source"] = filter_record_fields(normal_role, "knowledge_answer_source", record["source"])
+        if isinstance(record.get("conflicts"), list):
+            candidate["conflicts_count"] = len(record["conflicts"])
+            candidate.pop("conflicts", None)
     if normal_resource == "signal_event":
         candidate = {
             "detector_version": record.get("detector_version"),
