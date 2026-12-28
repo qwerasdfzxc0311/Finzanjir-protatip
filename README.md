@@ -60,7 +60,7 @@ GitHub Actions runs the suite against both SQLite and PostgreSQL 16 and checks d
 
 ## Main API groups
 
-- Health/readiness: `GET /api/health`, `GET /api/readiness`
+- Risk Engine v2 (stateless synthetic evaluation): `POST /api/risk-engine/evaluate`\n- Health/readiness: `GET /api/health`, `GET /api/readiness`
 - Cases/evidence: `GET /api/cases`, `GET /api/cases/{case_id}/timeline`, `POST /api/cases/{case_id}/evidence`
 - Data quality: `POST /api/data-quality/assess`
 - Signal catalogue and shadow detection: `GET /api/signals/registry`, `POST /api/signals/shadow-evaluate`, `POST /api/signals/detect-synthetic`
@@ -85,3 +85,4 @@ The Render-connected repository is `qwerasdfzxc0311/Finzanjir-protatip`, branch 
 ## Design alignment
 
 The project retains its 15-chapter concept and 16 architecture layers. The 24 source requirements remain marked TAKLIF / TASDIQLANMAGAN. The intended path is: synthetic foundation → source contracts and specialist validation → independent security/model evaluation → bank sandbox → limited pilot → production only after written approvals.
+\n\n## Risk Engine v2\n\nThe branch includes a deterministic, explainable, synthetic-only Risk Engine v2. It deduplicates observations within behavioural families, exposes missing-data coverage, and returns a review recommendation only when threshold and independent-family conditions are met. Weights remain provisional and uncalibrated. It does not create Cases or trigger bank actions. See `docs/RISK_ENGINE_V2.md`.\n
