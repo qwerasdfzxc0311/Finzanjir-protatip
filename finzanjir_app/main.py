@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from .authentication import Principal, AuthenticationError, AuthenticationConfigurationError, verify_access_token
 from .risk import evaluate, get_rule_manifest
+from .risk_engine_v2 import evaluate_risk
 from .quality import assess_quality
 from .research import list_research_hypotheses
 from .store import storage_backend, init_db, create_case, list_cases, review_case, verify_audit, list_case_events, add_case_evidence, list_case_evidence, add_case_graph_edge, list_case_graph, cross_match_entity, create_case_appeal, list_case_appeals, resolve_case_appeal, record_case_outcome, list_case_outcomes, record_signal_event, get_signal_event, list_signal_events, link_signal_event_to_case, list_case_signal_events
@@ -283,6 +284,15 @@ def run_demo(request: DemoRunRequest, tenant: str = Depends(tenant_id)) -> dict[
         "transaction_ref": request.transaction_ref, "risk": payload, "case": case,
         "authority_boundary": "No blocking, freezing, reversal or legal decision is performed by FINZANJIR.",
     }
+
+
+@app.post("/api/risk-engine/evaluate")
+def risk_engine_evaluate(payload: dict[str, Any], tenant: str = Depends(tenant_id)) -> dict[str, Any]:
+    """Stateless synthetic-only v2 evaluation; never creates a Case or bank action."""
+    try:
+        return evaluate_risk(payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class QualityRecord(BaseModel):
