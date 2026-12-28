@@ -52,3 +52,10 @@ Signals can be marked NOT_EVALUATED_MISSING_DATA or NOT_EVALUATED_DATA_QUALITY_I
 ## Tests
 
 Run `pytest -q`. Dedicated tests cover empty input, independent families, same-family deduplication, missing-data treatment and invalid-input rejection.
+
+
+## Dashboard and regression coverage
+
+The dashboard includes a separate Risk Engine v2 panel. It submits only synthetic references and six boolean synthetic features to the v2 endpoint, then displays score band, coverage status, coverage confidence and family-level explanations. It does not create a Case.
+
+The test suite includes a deterministic 1,000-scenario regression loop with all 15 SIG catalogue entries and six feature flags, plus malformed-input cases. This checks bounded scores, stable output shape and synthetic-only labels. It is not a substitute for a representative bank-labelled validation dataset, independent review or performance testing.
