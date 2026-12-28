@@ -94,13 +94,14 @@ def evaluate_risk(payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(item, dict) or set(item) - {"signal_id", "status", "evidence_ref"}:
             raise ValueError("each signal must contain only signal_id, status and evidence_ref")
         signal_id, status = item.get("signal_id"), item.get("status")
-        if signal_id not in SIGNALS:
+        if not isinstance(signal_id, str) or signal_id not in SIGNALS:
             raise ValueError("unknown signal_id")
         if signal_id in seen:
             raise ValueError("duplicate signal_id")
         seen.add(signal_id)
-        if status not in {"DETECTED_CANDIDATE", "NOT_DETECTED", "NOT_EVALUATED_MISSING_DATA",
-                          "NOT_EVALUATED_DATA_QUALITY_ISSUE"}:
+        allowed_statuses = {"DETECTED_CANDIDATE", "NOT_DETECTED", "NOT_EVALUATED_MISSING_DATA",
+                            "NOT_EVALUATED_DATA_QUALITY_ISSUE"}
+        if not isinstance(status, str) or status not in allowed_statuses:
             raise ValueError("unsupported signal status")
         evidence_ref = item.get("evidence_ref")
         if evidence_ref is not None and (not isinstance(evidence_ref, str) or not evidence_ref.startswith("SYN-")):
