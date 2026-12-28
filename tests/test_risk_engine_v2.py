@@ -69,3 +69,47 @@ def test_missing_history_marks_partial_not_negative():
 def test_rejects_unsafe_or_invalid_input(payload):
     with pytest.raises(ValueError):
         evaluate_risk(payload)
+
+
+
+def test_one_thousand_deterministic_synthetic_scenarios_stay_bounded():
+    feature_names = [
+        "amount_deviation", "new_device", "new_recipient",
+        "rapid_outflow", "location_anomaly", "authentication_failures",
+    ]
+    signal_ids = [f"SIG-{number:03d}" for number in range(1, 16)]
+    for index in range(1000):
+        features = {
+            name: bool((index >> bit) & 1)
+            for bit, name in enumerate(feature_names)
+        }
+        signals = [
+            {
+                "signal_id": signal_id,
+                "status": "DETECTED_CANDIDATE" if (index + offset) % 3 == 0 else "NOT_DETECTED",
+                "evidence_ref": f"SYN-EV-{index:04d}-{offset:02d}",
+            }
+            for offset, signal_id in enumerate(signal_ids)
+        ]
+        result = evaluate_risk(base(
+            transaction_ref=f"SYN-TX-{index:04d}",
+            features=features,
+            signals=signals,
+            history_complete=(index % 5 != 0),
+        ))
+        assert 0 <= result["score"] <= 100
+        assert result["band"] in {"LOW", "MEDIUM", "HIGH", "VERY_HIGH"}
+        assert result["data_mode"] == "synthetic"
+        assert result["calibration_status"] == "NOT_CALIBRATED"
+        assert result["approval_status"] == "NOT_APPROVED"
+        assert result["case_recommended"] in {True, False}
+        assert result["coverage"]["independent_families"] == len(result["contributions"])
+
+
+@pytest.mark.parametrize("signal", [
+    {"signal_id": [], "status": "DETECTED_CANDIDATE"},
+    {"signal_id": "SIG-001", "status": []},
+])
+def test_rejects_unhashable_signal_fields(signal):
+    with pytest.raises(ValueError):
+        evaluate_risk(base(signals=[signal]))
